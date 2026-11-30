@@ -43,12 +43,14 @@ export function Layout({
     }
   }
 
+  const isAllTime = seasons.length > 0 && selectedSeason === 'ALL';
+
   const navItems = [
-    { to: '/', label: 'League', icon: Trophy },
-    { to: '/rounds', label: 'Rounds', icon: Calendar },
-    { to: '/anglers', label: 'Anglers', icon: Users },
-    { to: '/pegs', label: 'Pegs', icon: MapPin },
-    ...(isAdmin ? [{ to: '/setup', label: 'Setup', icon: Settings }] : []),
+    { to: '/', label: 'League', icon: Trophy, seasonOnly: true },
+    { to: '/rounds', label: 'Rounds', icon: Calendar, seasonOnly: true },
+    { to: '/anglers', label: 'Anglers', icon: Users, seasonOnly: false },
+    { to: '/pegs', label: 'Pegs', icon: MapPin, seasonOnly: false },
+    ...(isAdmin ? [{ to: '/setup', label: 'Setup', icon: Settings, seasonOnly: false }] : []),
   ];
 
   return (
@@ -61,7 +63,9 @@ export function Layout({
               Hallcroft Winter Pairs
             </h1>
             <p className="text-[11px] text-slate-400 truncate">
-              29 Pairs • 6 Rounds • Moat &amp; Croft/Bridge
+              {isAllTime
+                ? 'All-Time Stats • Moat & Croft/Bridge'
+                : '29 Pairs • 6 Rounds • Moat & Croft/Bridge'}
             </p>
           </div>
 
@@ -104,23 +108,41 @@ export function Layout({
       {/* Mobile Bottom Navigation */}
       <nav className="fixed bottom-0 inset-x-0 z-30 bg-white border-t border-slate-200 shadow-lg">
         <div className="max-w-5xl mx-auto flex items-stretch justify-around">
-          {navItems.map(({ to, label, icon: Icon }) => (
-            <NavLink
-              key={to}
-              to={to}
-              end={to === '/'}
-              className={({ isActive }) =>
-                `flex-1 flex flex-col items-center justify-center py-2 text-[11px] font-medium transition ${
-                  isActive
-                    ? 'text-slate-950 bg-amber-50 border-t-2 border-amber-500'
-                    : 'text-slate-500 hover:text-slate-800'
-                }`
-              }
-            >
-              <Icon className="w-5 h-5 mb-0.5" />
-              <span>{label}</span>
-            </NavLink>
-          ))}
+          {navItems.map(({ to, label, icon: Icon, seasonOnly }) => {
+            const isDisabled = isAllTime && seasonOnly;
+
+            if (isDisabled) {
+              return (
+                <div
+                  key={to}
+                  aria-disabled="true"
+                  title="Select a season to view"
+                  className="flex-1 flex flex-col items-center justify-center py-2 text-[11px] font-medium text-slate-300 opacity-50 cursor-not-allowed select-none"
+                >
+                  <Icon className="w-5 h-5 mb-0.5" />
+                  <span>{label}</span>
+                </div>
+              );
+            }
+
+            return (
+              <NavLink
+                key={to}
+                to={to}
+                end={to === '/'}
+                className={({ isActive }) =>
+                  `flex-1 flex flex-col items-center justify-center py-2 text-[11px] font-medium transition ${
+                    isActive
+                      ? 'text-slate-950 bg-amber-50 border-t-2 border-amber-500'
+                      : 'text-slate-500 hover:text-slate-800'
+                  }`
+                }
+              >
+                <Icon className="w-5 h-5 mb-0.5" />
+                <span>{label}</span>
+              </NavLink>
+            );
+          })}
         </div>
       </nav>
 

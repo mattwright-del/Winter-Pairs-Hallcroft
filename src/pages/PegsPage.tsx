@@ -2,30 +2,24 @@ import { useEffect, useMemo, useState } from 'react';
 import { Award, MapPin, X, ArrowUpDown } from 'lucide-react';
 import { supabase } from '../lib/supabase';
 import { formatWeight } from '../lib/weights';
+import { calculateStats, formatOrdinal, type PegStatRow } from '../lib/stats';
 import type { MatchResult, Peg, SeasonFilter } from '../types/database';
 
 interface PegsPageProps {
   selectedSeason: SeasonFilter;
 }
 
-interface PegStatRow {
-  peg: Peg;
-  timesFished: number;
-  avgOz: number;
-  bestOz: number;
-  sectionWins: number;
-  results: (MatchResult & { isSectionWin: boolean })[];
-}
+type SortKey = 'pegRank' | 'sort_order' | 'avgSectionPos' | 'avgOz' | 'bestOz' | 'sectionWins' | 'timesFished';
 
-type SortKey = 'sort_order' | 'avgOz' | 'bestOz' | 'sectionWins' | 'timesFished';
+const LOWEST_FIRST_KEYS: SortKey[] = ['pegRank', 'sort_order', 'avgSectionPos'];
 
 export function PegsPage({ selectedSeason }: PegsPageProps) {
   const [pegs, setPegs] = useState<Peg[]>([]);
   const [results, setResults] = useState<MatchResult[]>([]);
   const [loading, setLoading] = useState(true);
   const [lakeFilter, setLakeFilter] = useState<string>('ALL');
-  const [sortKey, setSortKey] = useState<SortKey>('avgOz');
-  const [sortAsc, setSortAsc] = useState(false);
+  const [sortKey, setSortKey] = useState<SortKey>('pegRank');
+  const [sortAsc, setSortAsc] = useState(true);
   const [selectedPeg, setSelectedPeg] = useState<PegStatRow | null>(null);
 
   useEffect(() => {
@@ -74,48 +68,7 @@ export function PegsPage({ selectedSeason }: PegsPageProps) {
     return Array.from(new Set(pegs.map((p) => p.lake)));
   }, [pegs]);
 
-  const pegStats = useMemo<PegStatRow[]>(() => {
-    const sectionTopOz = new Map<string, number>();
-    for (const r of results) {
-      if (r.is_dnw || !r.section_name) continue;
-      const key = `${r.match_id}__${r.section_name}`;
-      const prev = sectionTopOz.get(key) ?? 0;
-      if (r.total_weight_oz > prev) {
-        sectionTopOz.set(key, r.total_weight_oz);
-      }
-    }
-
-    const byPeg = new Map<string, (MatchResult & { isSectionWin: boolean })[]>();
-    for (const r of results) {
-      if (!r.peg_id) continue;
-      const key = `${r.match_id}__${r.section_name ?? ''}`;
-      const top = sectionTopOz.get(key) ?? 0;
-      const isSectionWin = Boolean(
-        !r.is_dnw && r.section_name && top > 0 && r.total_weight_oz === top
-      );
-      const list = byPeg.get(r.peg_id) ?? [];
-      list.push({ ...r, isSectionWin });
-      byPeg.set(r.peg_id, list);
-    }
-
-    return pegs.map((peg) => {
-      const items = [...(byPeg.get(peg.id) ?? [])].sort(
-        (a, b) => (b.is_dnw ? 0 : b.total_weight_oz) - (a.is_dnw ? 0 : a.total_weight_oz)
-      );
-      const totalOz = items.reduce((sum, r) => sum + (r.is_dnw ? 0 : r.total_weight_oz), 0);
-      const bestOz = Math.max(0, ...items.map((r) => (r.is_dnw ? 0 : r.total_weight_oz)));
-      const sectionWins = items.filter((r) => r.isSectionWin).length;
-
-      return {
-        peg,
-        timesFished: items.length,
-        avgOz: items.length > 0 ? Math.round(totalOz / items.length) : 0,
-        bestOz,
-        sectionWins,
-        results: items,
-      };
-    });
-  }, [pegs, results]);
+  const { pegStats } = useMemo(() => calculateStats(results, pegs), [results, pegs]);
 
   const filteredAndSorted = useMemo(() => {
     const filtered =
@@ -124,13 +77,14 @@ export function PegsPage({ selectedSeason }: PegsPageProps) {
         : pegStats.filter((row) => row.peg.lake === lakeFilter);
 
     return [...filtered].sort((a, b) => {
-      let diff = 0;
       if (sortKey === 'sort_order') {
-        diff = a.peg.lake.localeCompare(b.peg.lake) || a.peg.sort_order - b.peg.sort_order;
+        const diff = a.peg.lake.localeCompare(b.peg.lake) || a.peg.sort_order - b.peg.sort_order;
         return sortAsc ? diff : -diff;
       }
-      diff = a[sortKey] - b[sortKey];
-      if (diff !== 0) return sortAsc ? diff : -diff;
+      const valA = a[sortKey] ?? (sortAsc ? 9999 : -1);
+      const valB = b[sortKey] ?? (sortAsc ? 9999 : -1);
+      const diff = valA - valB;
+      if (Math.abs(diff) > 0.0001) return sortAsc ? diff : -diff;
       return b.avgOz - a.avgOz || a.peg.sort_order - b.peg.sort_order;
     });
   }, [pegStats, lakeFilter, sortKey, sortAsc]);
@@ -140,7 +94,7 @@ export function PegsPage({ selectedSeason }: PegsPageProps) {
       setSortAsc((prev) => !prev);
     } else {
       setSortKey(key);
-      setSortAsc(key === 'sort_order');
+      setSortAsc(LOWEST_FIRST_KEYS.includes(key));
     }
   }
 
@@ -187,10 +141,10 @@ export function PegsPage({ selectedSeason }: PegsPageProps) {
       <div className="bg-white rounded-2xl border border-slate-200 shadow-sm overflow-hidden">
         <div className="px-4 py-3 border-b border-slate-100">
           <h2 className="font-bold text-slate-900 text-sm sm:text-base">
-            Hallcroft Peg Form Guide
+            Hallcroft Peg Rankings &amp; Form Guide
           </h2>
           <p className="text-[11px] text-slate-500">
-            Tap column headers to sort • Tap any peg to see every recorded weight
+            Ranked by Avg Section Position, then Avg Weight • Tap any peg for full history
           </p>
         </div>
 
@@ -199,8 +153,21 @@ export function PegsPage({ selectedSeason }: PegsPageProps) {
             <thead>
               <tr className="bg-slate-50 border-b border-slate-200 text-[11px] uppercase tracking-wider text-slate-500">
                 <th
+                  onClick={() => handleSort('pegRank')}
+                  className="py-2.5 pl-3 pr-2 w-12 cursor-pointer select-none hover:text-slate-900 whitespace-nowrap"
+                >
+                  <span className="inline-flex items-center gap-0.5">
+                    Rank
+                    <ArrowUpDown
+                      className={`w-3 h-3 ${
+                        sortKey === 'pegRank' ? 'text-slate-900' : 'text-slate-300'
+                      }`}
+                    />
+                  </span>
+                </th>
+                <th
                   onClick={() => handleSort('sort_order')}
-                  className="py-2.5 pl-3 pr-2 sticky left-0 bg-slate-50 cursor-pointer select-none hover:text-slate-900"
+                  className="py-2.5 px-2 sticky left-0 bg-slate-50 z-10 cursor-pointer select-none hover:text-slate-900 whitespace-nowrap"
                 >
                   <span className="inline-flex items-center gap-0.5">
                     Peg
@@ -213,9 +180,10 @@ export function PegsPage({ selectedSeason }: PegsPageProps) {
                 </th>
                 {(
                   [
-                    ['avgOz', 'Avg'],
+                    ['avgSectionPos', 'Avg Sec'],
+                    ['avgOz', 'Avg Wt'],
                     ['bestOz', 'Best'],
-                    ['sectionWins', 'Sec'],
+                    ['sectionWins', 'Sec W'],
                     ['timesFished', 'Fished'],
                   ] as [SortKey, string][]
                 ).map(([key, label]) => (
@@ -243,11 +211,31 @@ export function PegsPage({ selectedSeason }: PegsPageProps) {
                   onClick={() => setSelectedPeg(row)}
                   className="cursor-pointer hover:bg-amber-50/60 transition"
                 >
-                  <td className="py-2.5 pl-3 pr-2 whitespace-nowrap sticky left-0 bg-white">
+                  <td className="py-2.5 pl-3 pr-2 whitespace-nowrap">
+                    {row.pegRank !== null ? (
+                      <span
+                        className={`inline-flex items-center justify-center min-w-[26px] h-6 px-1.5 rounded-full text-xs font-bold ${
+                          row.pegRank <= 5
+                            ? 'bg-amber-400 text-slate-950'
+                            : row.pegRank <= 15
+                              ? 'bg-emerald-100 text-emerald-800'
+                              : 'bg-slate-100 text-slate-600'
+                        }`}
+                      >
+                        #{row.pegRank}
+                      </span>
+                    ) : (
+                      <span className="text-xs text-slate-300">—</span>
+                    )}
+                  </td>
+                  <td className="py-2.5 px-2 whitespace-nowrap sticky left-0 bg-white">
                     <div className="font-bold text-slate-900">
                       Peg {row.peg.peg_number}
                     </div>
                     <div className="text-[11px] text-slate-500">{row.peg.lake}</div>
+                  </td>
+                  <td className="py-2.5 px-2 text-right font-semibold text-indigo-700 tabular-nums whitespace-nowrap">
+                    {row.avgSectionPos !== null ? row.avgSectionPos.toFixed(2) : '—'}
                   </td>
                   <td className="py-2.5 px-2 text-right font-bold text-slate-950 tabular-nums whitespace-nowrap">
                     {row.timesFished > 0 ? formatWeight(row.avgOz) : '—'}
@@ -288,14 +276,27 @@ export function PegsPage({ selectedSeason }: PegsPageProps) {
               <div>
                 <div className="flex items-center gap-1.5 text-xs text-amber-400 font-semibold">
                   <MapPin className="w-3.5 h-3.5" />
-                  <span>{selectedPeg.peg.lake} • {selectedPeg.peg.zone}</span>
+                  <span>
+                    {selectedPeg.peg.lake} • {selectedPeg.peg.zone}
+                  </span>
                 </div>
-                <h3 className="text-lg font-bold mt-0.5">
-                  Peg {selectedPeg.peg.peg_number}
-                </h3>
-                <p className="text-xs text-slate-300 mt-0.5">
-                  Avg: <strong className="text-white">{formatWeight(selectedPeg.avgOz)}</strong> • Best:{' '}
-                  <strong className="text-white">{formatWeight(selectedPeg.bestOz)}</strong>
+                <div className="flex items-center gap-2 mt-0.5">
+                  <h3 className="text-lg font-bold">Peg {selectedPeg.peg.peg_number}</h3>
+                  {selectedPeg.pegRank !== null && (
+                    <span className="text-xs font-bold px-2 py-0.5 rounded-full bg-amber-400 text-slate-950">
+                      Rank #{selectedPeg.pegRank}
+                    </span>
+                  )}
+                </div>
+                <p className="text-xs text-slate-300 mt-1">
+                  Avg Sec:{' '}
+                  <strong className="text-white">
+                    {selectedPeg.avgSectionPos !== null
+                      ? selectedPeg.avgSectionPos.toFixed(2)
+                      : '—'}
+                  </strong>{' '}
+                  • Avg Wt: <strong className="text-white">{formatWeight(selectedPeg.avgOz)}</strong>{' '}
+                  • Best: <strong className="text-white">{formatWeight(selectedPeg.bestOz)}</strong>
                 </p>
               </div>
               <button
@@ -320,19 +321,27 @@ export function PegsPage({ selectedSeason }: PegsPageProps) {
                         {res.angler?.name ?? 'Unknown'}
                       </div>
                       <div className="text-xs text-slate-500">
-                        {res.match?.title ?? `Round ${res.match?.round_number ?? '?'}`} ({res.match?.match_date})
+                        {res.match?.title ?? `Round ${res.match?.round_number ?? '?'}`} (
+                        {res.match?.match_date})
                       </div>
                     </div>
-                    <div className="flex items-center gap-1.5 shrink-0">
-                      {res.isSectionWin && (
-                        <span className="inline-flex items-center gap-0.5 text-[10px] font-bold px-1.5 py-0.5 rounded bg-emerald-100 text-emerald-800">
-                          <Award className="w-3 h-3" />
-                          SEC
+                    <div className="text-right shrink-0">
+                      <div className="flex items-center justify-end gap-1.5">
+                        {res.isSectionWin && (
+                          <span className="inline-flex items-center gap-0.5 text-[10px] font-bold px-1.5 py-0.5 rounded bg-emerald-100 text-emerald-800">
+                            <Award className="w-3 h-3" />
+                            SEC
+                          </span>
+                        )}
+                        <span className="text-sm font-bold text-slate-900 tabular-nums">
+                          {formatWeight(res.total_weight_oz, res.is_dnw)}
                         </span>
+                      </div>
+                      {res.sectionRank !== null && (
+                        <div className="text-[11px] text-slate-500">
+                          {formatOrdinal(res.sectionRank)} of {res.sectionSize} in sec
+                        </div>
                       )}
-                      <span className="text-sm font-bold text-slate-900 tabular-nums">
-                        {formatWeight(res.total_weight_oz, res.is_dnw)}
-                      </span>
                     </div>
                   </div>
                 ))

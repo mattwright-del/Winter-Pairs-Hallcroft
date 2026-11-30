@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useState } from 'react';
-import { Award, MapPin, X, ArrowUpDown } from 'lucide-react';
+import { Award, MapPin, X, ArrowUpDown, ArrowUp, ArrowDown } from 'lucide-react';
 import { supabase } from '../lib/supabase';
 import { formatWeight } from '../lib/weights';
 import { calculateStats, formatOrdinal, type PegStatRow } from '../lib/stats';
@@ -19,6 +19,25 @@ type SortKey =
   | 'timesFished';
 
 const LOWEST_FIRST_KEYS: SortKey[] = ['sort_order', 'avgSectionPos'];
+
+const SORT_OPTIONS: { key: SortKey; tableLabel: string; pillLabel: string }[] = [
+  { key: 'avgOz', tableLabel: 'Avg Wt', pillLabel: 'Avg Wt' },
+  { key: 'totalOz', tableLabel: 'Total Wt', pillLabel: 'Total Wt' },
+  { key: 'bestOz', tableLabel: 'Best', pillLabel: 'Best Wt' },
+  { key: 'avgSectionPos', tableLabel: 'Avg Sec', pillLabel: 'Avg Sec' },
+  { key: 'sectionWins', tableLabel: 'Sec W', pillLabel: 'Sec Wins' },
+  { key: 'timesFished', tableLabel: 'Fished', pillLabel: 'Fished' },
+  { key: 'sort_order', tableLabel: 'Peg', pillLabel: 'Peg #' },
+];
+
+const TABLE_COLUMNS: { key: SortKey; label: string }[] = [
+  { key: 'totalOz', label: 'Total Wt' },
+  { key: 'avgOz', label: 'Avg Wt' },
+  { key: 'bestOz', label: 'Best' },
+  { key: 'avgSectionPos', label: 'Avg Sec' },
+  { key: 'sectionWins', label: 'Sec W' },
+  { key: 'timesFished', label: 'Fished' },
+];
 
 interface LakeTheme {
   rowBorder: string;
@@ -221,18 +240,166 @@ export function PegsPage({ selectedSeason }: PegsPageProps) {
         })}
       </div>
 
-      {/* Peg Form Table */}
+      {/* Main Card Container */}
       <div className="bg-white rounded-2xl border border-slate-200 shadow-sm overflow-hidden">
         <div className="px-4 py-3 border-b border-slate-100">
           <h2 className="font-bold text-slate-900 text-sm sm:text-base">
             Hallcroft Peg Rankings &amp; Form Guide
           </h2>
-          <p className="text-[11px] text-slate-500">
+          <p className="text-[11px] text-slate-500 hidden sm:block">
             Ranked by weight • Tap any column header to re-rank • Tap a peg for full history
+          </p>
+          <p className="text-[11px] text-slate-500 sm:hidden">
+            Sort by stat below • Tap any peg for full history
           </p>
         </div>
 
-        <div className="overflow-x-auto">
+        {/* Mobile Sort Pills */}
+        <div className="sm:hidden px-3 py-2.5 bg-slate-50 border-b border-slate-200 flex items-center gap-1.5 overflow-x-auto">
+          {SORT_OPTIONS.map(({ key, pillLabel }) => {
+            const active = sortKey === key;
+            return (
+              <button
+                key={key}
+                type="button"
+                onClick={() => handleSort(key)}
+                className={`shrink-0 inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg text-xs font-semibold transition ${
+                  active
+                    ? 'bg-slate-900 text-white shadow-xs'
+                    : 'bg-white text-slate-600 border border-slate-200 hover:bg-slate-100'
+                }`}
+              >
+                <span>{pillLabel}</span>
+                {active &&
+                  (sortAsc ? (
+                    <ArrowUp className="w-3 h-3 text-amber-400" />
+                  ) : (
+                    <ArrowDown className="w-3 h-3 text-amber-400" />
+                  ))}
+              </button>
+            );
+          })}
+        </div>
+
+        {/* Mobile Card List (Zero Horizontal Scroll) */}
+        <div className="sm:hidden divide-y divide-slate-100">
+          {filteredAndSorted.map((row, idx) => {
+            const displayRank = idx + 1;
+            const theme = getLakeTheme(row.peg.lake);
+
+            return (
+              <button
+                key={row.peg.id}
+                type="button"
+                onClick={() => setSelectedPeg(row)}
+                className={`w-full text-left px-3.5 py-3 hover:bg-amber-50/60 active:bg-amber-50 transition space-y-2.5 ${theme.rowBorder}`}
+              >
+                {/* Top Row: Rank, Peg & Lake Pill, Primary Avg Weight */}
+                <div className="flex items-start justify-between gap-3">
+                  <div className="flex items-center gap-2.5 min-w-0">
+                    {row.timesFished > 0 ? (
+                      <span
+                        className={`inline-flex items-center justify-center min-w-[28px] h-6 px-1.5 rounded-full text-xs font-bold shrink-0 ${
+                          !isStatSort
+                            ? 'bg-slate-100 text-slate-600'
+                            : displayRank <= 5
+                              ? 'bg-amber-400 text-slate-950'
+                              : displayRank <= 15
+                                ? 'bg-emerald-100 text-emerald-800'
+                                : 'bg-slate-100 text-slate-600'
+                        }`}
+                      >
+                        #{displayRank}
+                      </span>
+                    ) : (
+                      <span className="text-xs text-slate-300 shrink-0">—</span>
+                    )}
+
+                    <div className="min-w-0">
+                      <div className="font-bold text-sm text-slate-900 leading-snug">
+                        Peg {row.peg.peg_number}
+                      </div>
+                      <span
+                        className={`inline-flex items-center gap-1 mt-0.5 px-1.5 py-0.5 rounded-md border text-[10px] font-semibold ${theme.pill}`}
+                      >
+                        <span className={`w-1.5 h-1.5 rounded-full ${theme.dot}`} />
+                        {row.peg.lake}
+                      </span>
+                    </div>
+                  </div>
+
+                  <div className="text-right shrink-0">
+                    <div className="text-sm font-extrabold text-slate-950 tabular-nums">
+                      {row.timesFished > 0 ? formatWeight(row.avgOz) : '—'}
+                    </div>
+                    <div className="text-[11px] text-slate-400 font-medium tabular-nums">
+                      avg • {row.timesFished} fished
+                    </div>
+                  </div>
+                </div>
+
+                {/* Bottom 3x2 Stat Grid */}
+                <div className="grid grid-cols-3 gap-1.5 bg-slate-50 rounded-xl p-2 border border-slate-100 text-center">
+                  <div>
+                    <div className="text-[10px] uppercase tracking-wide text-slate-400 font-semibold">
+                      Total Wt
+                    </div>
+                    <div className="text-xs font-bold text-slate-800 tabular-nums">
+                      {row.timesFished > 0 ? formatWeight(row.totalOz) : '—'}
+                    </div>
+                  </div>
+                  <div>
+                    <div className="text-[10px] uppercase tracking-wide text-slate-400 font-semibold">
+                      Avg Wt
+                    </div>
+                    <div className="text-xs font-semibold text-slate-700 tabular-nums">
+                      {row.timesFished > 0 ? formatWeight(row.avgOz) : '—'}
+                    </div>
+                  </div>
+                  <div>
+                    <div className="text-[10px] uppercase tracking-wide text-slate-400 font-semibold">
+                      Best
+                    </div>
+                    <div className="text-xs font-semibold text-slate-700 tabular-nums">
+                      {row.timesFished > 0 ? formatWeight(row.bestOz) : '—'}
+                    </div>
+                  </div>
+                  <div>
+                    <div className="text-[10px] uppercase tracking-wide text-slate-400 font-semibold">
+                      Avg Sec
+                    </div>
+                    <div className="text-xs font-bold text-indigo-700 tabular-nums">
+                      {row.avgSectionPos !== null ? row.avgSectionPos.toFixed(2) : '—'}
+                    </div>
+                  </div>
+                  <div>
+                    <div className="text-[10px] uppercase tracking-wide text-slate-400 font-semibold">
+                      Sec Wins
+                    </div>
+                    <div
+                      className={`text-xs font-bold tabular-nums ${
+                        row.sectionWins > 0 ? 'text-emerald-700' : 'text-slate-400'
+                      }`}
+                    >
+                      {row.sectionWins}
+                    </div>
+                  </div>
+                  <div>
+                    <div className="text-[10px] uppercase tracking-wide text-slate-400 font-semibold">
+                      Fished
+                    </div>
+                    <div className="text-xs font-semibold text-slate-700 tabular-nums">
+                      {row.timesFished}
+                    </div>
+                  </div>
+                </div>
+              </button>
+            );
+          })}
+        </div>
+
+        {/* Desktop Full Table */}
+        <div className="hidden sm:block overflow-x-auto">
           <table className="w-full text-left border-collapse">
             <thead>
               <tr className="bg-slate-50 border-b border-slate-200 text-[11px] uppercase tracking-wider text-slate-500">
@@ -250,16 +417,7 @@ export function PegsPage({ selectedSeason }: PegsPageProps) {
                     />
                   </span>
                 </th>
-                {(
-                  [
-                    ['totalOz', 'Total Wt'],
-                    ['avgOz', 'Avg Wt'],
-                    ['bestOz', 'Best'],
-                    ['avgSectionPos', 'Avg Sec'],
-                    ['sectionWins', 'Sec W'],
-                    ['timesFished', 'Fished'],
-                  ] as [SortKey, string][]
-                ).map(([key, label]) => (
+                {TABLE_COLUMNS.map(({ key, label }) => (
                   <th
                     key={key}
                     onClick={() => handleSort(key)}
@@ -361,7 +519,9 @@ export function PegsPage({ selectedSeason }: PegsPageProps) {
           >
             <div className="px-5 py-4 bg-slate-900 text-white flex items-start justify-between gap-3">
               <div>
-                <div className="inline-flex items-center gap-1.5 px-2 py-0.5 rounded-md border text-xs font-semibold mb-1 ${selectedModalTheme.modalPill}">
+                <div
+                  className={`inline-flex items-center gap-1.5 px-2 py-0.5 rounded-md border text-xs font-semibold mb-1 ${selectedModalTheme.modalPill}`}
+                >
                   <MapPin className="w-3.5 h-3.5" />
                   <span>
                     {selectedPeg.peg.lake} • {selectedPeg.peg.zone}

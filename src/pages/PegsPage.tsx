@@ -9,7 +9,15 @@ interface PegsPageProps {
   selectedSeason: SeasonFilter;
 }
 
-type SortKey = 'pegRank' | 'sort_order' | 'avgSectionPos' | 'avgOz' | 'bestOz' | 'sectionWins' | 'timesFished';
+type SortKey =
+  | 'pegRank'
+  | 'sort_order'
+  | 'avgSectionPos'
+  | 'totalOz'
+  | 'avgOz'
+  | 'bestOz'
+  | 'sectionWins'
+  | 'timesFished';
 
 const LOWEST_FIRST_KEYS: SortKey[] = ['pegRank', 'sort_order', 'avgSectionPos'];
 
@@ -181,6 +189,7 @@ export function PegsPage({ selectedSeason }: PegsPageProps) {
                 {(
                   [
                     ['avgSectionPos', 'Avg Sec'],
+                    ['totalOz', 'Total Wt'],
                     ['avgOz', 'Avg Wt'],
                     ['bestOz', 'Best'],
                     ['sectionWins', 'Sec W'],
@@ -238,6 +247,9 @@ export function PegsPage({ selectedSeason }: PegsPageProps) {
                     {row.avgSectionPos !== null ? row.avgSectionPos.toFixed(2) : '—'}
                   </td>
                   <td className="py-2.5 px-2 text-right font-bold text-slate-950 tabular-nums whitespace-nowrap">
+                    {row.timesFished > 0 ? formatWeight(row.totalOz) : '—'}
+                  </td>
+                  <td className="py-2.5 px-2 text-right text-xs font-medium text-slate-700 tabular-nums whitespace-nowrap">
                     {row.timesFished > 0 ? formatWeight(row.avgOz) : '—'}
                   </td>
                   <td className="py-2.5 px-2 text-right text-xs text-slate-600 tabular-nums whitespace-nowrap">
@@ -295,7 +307,8 @@ export function PegsPage({ selectedSeason }: PegsPageProps) {
                       ? selectedPeg.avgSectionPos.toFixed(2)
                       : '—'}
                   </strong>{' '}
-                  • Avg Wt: <strong className="text-white">{formatWeight(selectedPeg.avgOz)}</strong>{' '}
+                  • Total: <strong className="text-white">{formatWeight(selectedPeg.totalOz)}</strong>{' '}
+                  • Avg: <strong className="text-white">{formatWeight(selectedPeg.avgOz)}</strong>{' '}
                   • Best: <strong className="text-white">{formatWeight(selectedPeg.bestOz)}</strong>
                 </p>
               </div>

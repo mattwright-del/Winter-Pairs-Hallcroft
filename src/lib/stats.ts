@@ -13,6 +13,7 @@ export interface PegStatRow {
   timesFished: number;
   totalOz: number;
   avgOz: number;
+  exactAvgOz: number;
   bestOz: number;
   avgSectionPos: number | null;
   sectionWins: number;
@@ -81,7 +82,6 @@ export function calculateStats(
 
     const topOz = weighed.length > 0 ? weighed[0].total_weight_oz : 0;
 
-    // Assign standard competition/match-fishing ranks (ties share average points, e.g. 1.5)
     let i = 0;
     while (i < weighed.length) {
       let j = i;
@@ -115,7 +115,7 @@ export function calculateStats(
     }
   }
 
-  // 2. Build enriched results (pegRank filled in right after peg stats are ranked)
+  // 2. Build enriched results (pegRank attached once pegs are ranked)
   const enriched: EnrichedResult[] = rawResults.map((r) => {
     const secInfo = sectionRankByResultId.get(r.id);
     return {
@@ -127,7 +127,7 @@ export function calculateStats(
     };
   });
 
-  // 3. Calculate Peg Stats & canonical Peg Rank
+  // 3. Calculate Peg Stats & Weight-Based Peg Rank
   const byPeg = new Map<string, EnrichedResult[]>();
   for (const r of enriched) {
     if (!r.peg_id) continue;
@@ -143,6 +143,7 @@ export function calculateStats(
     const totalOz = items.reduce((sum, r) => sum + (r.is_dnw ? 0 : r.total_weight_oz), 0);
     const bestOz = Math.max(0, ...items.map((r) => (r.is_dnw ? 0 : r.total_weight_oz)));
     const sectionWins = items.filter((r) => r.isSectionWin).length;
+    const exactAvgOz = items.length > 0 ? totalOz / items.length : 0;
 
     const secRanks = items
       .map((r) => r.sectionRank)
@@ -157,7 +158,8 @@ export function calculateStats(
       pegRank: null,
       timesFished: items.length,
       totalOz,
-      avgOz: items.length > 0 ? Math.round(totalOz / items.length) : 0,
+      avgOz: Math.round(exactAvgOz),
+      exactAvgOz,
       bestOz,
       avgSectionPos,
       sectionWins,
@@ -165,14 +167,15 @@ export function calculateStats(
     };
   });
 
-  // Rank all fished pegs: lowest Avg Section Position first, then highest Avg Weight
+  // Rank all fished pegs by weight (exact avg weight desc, then total weight desc, then avg section asc)
   const fishedPegs = pegStats
     .filter((p) => p.timesFished > 0)
     .sort((a, b) => {
-      const secA = a.avgSectionPos ?? 999;
-      const secB = b.avgSectionPos ?? 999;
-      if (Math.abs(secA - secB) > 0.0001) return secA - secB;
-      return b.avgOz - a.avgOz;
+      if (Math.abs(b.exactAvgOz - a.exactAvgOz) > 0.0001) {
+        return b.exactAvgOz - a.exactAvgOz;
+      }
+      if (b.totalOz !== a.totalOz) return b.totalOz - a.totalOz;
+      return (a.avgSectionPos ?? 999) - (b.avgSectionPos ?? 999);
     });
 
   const pegRankMap = new Map<string, number>();
@@ -181,10 +184,9 @@ export function calculateStats(
     if (i > 0) {
       const prev = fishedPegs[i - 1];
       const curr = fishedPegs[i];
-      const sameSec =
-        Math.abs((curr.avgSectionPos ?? 999) - (prev.avgSectionPos ?? 999)) <= 0.0001;
-      const sameWt = curr.avgOz === prev.avgOz;
-      if (!sameSec || !sameWt) {
+      const sameAvgWt = Math.abs(curr.exactAvgOz - prev.exactAvgOz) <= 0.0001;
+      const sameTotalWt = curr.totalOz === prev.totalOz;
+      if (!sameAvgWt || !sameTotalWt) {
         currentPegRank = i + 1;
       }
     }
@@ -192,7 +194,7 @@ export function calculateStats(
     pegRankMap.set(fishedPegs[i].peg.id, currentPegRank);
   }
 
-  // Attach pegRank back onto every enriched result
+  // Attach weight-based pegRank back onto every enriched result
   for (const r of enriched) {
     if (r.peg_id) {
       r.pegRank = pegRankMap.get(r.peg_id) ?? null;

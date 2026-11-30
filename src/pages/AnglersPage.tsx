@@ -2,27 +2,28 @@ import { useEffect, useMemo, useState } from 'react';
 import { Award, Search, Users, X, ArrowUpDown } from 'lucide-react';
 import { supabase } from '../lib/supabase';
 import { formatWeight } from '../lib/weights';
-import type { Angler, MatchResult, SeasonFilter } from '../types/database';
+import { calculateStats, formatOrdinal, type AnglerStatRow } from '../lib/stats';
+import type { MatchResult, Peg, SeasonFilter } from '../types/database';
 
 interface AnglersPageProps {
   selectedSeason: SeasonFilter;
 }
 
-interface AnglerStatRow {
-  angler: Angler;
-  matches: number;
-  totalOz: number;
-  avgOz: number;
-  bestOz: number;
-  sectionWins: number;
-  dnws: number;
-  results: (MatchResult & { isSectionWin: boolean })[];
-}
+type SortKey =
+  | 'totalOz'
+  | 'totalSecPts'
+  | 'avgSecPts'
+  | 'avgPegRank'
+  | 'avgOz'
+  | 'bestOz'
+  | 'sectionWins'
+  | 'matches';
 
-type SortKey = 'totalOz' | 'avgOz' | 'bestOz' | 'sectionWins' | 'matches';
+const LOWEST_FIRST_KEYS: SortKey[] = ['totalSecPts', 'avgSecPts', 'avgPegRank'];
 
 export function AnglersPage({ selectedSeason }: AnglersPageProps) {
   const [results, setResults] = useState<MatchResult[]>([]);
+  const [pegs, setPegs] = useState<Peg[]>([]);
   const [loading, setLoading] = useState(true);
   const [search, setSearch] = useState('');
   const [sortKey, setSortKey] = useState<SortKey>('totalOz');
@@ -30,8 +31,16 @@ export function AnglersPage({ selectedSeason }: AnglersPageProps) {
   const [selectedAngler, setSelectedAngler] = useState<AnglerStatRow | null>(null);
 
   useEffect(() => {
-    async function loadResults() {
+    async function loadData() {
       setLoading(true);
+
+      const { data: pegData } = await supabase
+        .from('pegs')
+        .select('*')
+        .order('lake', { ascending: true })
+        .order('sort_order', { ascending: true });
+
+      setPegs((pegData ?? []) as Peg[]);
 
       let matchIds: string[] | null = null;
       if (selectedSeason !== 'ALL') {
@@ -60,65 +69,10 @@ export function AnglersPage({ selectedSeason }: AnglersPageProps) {
       setLoading(false);
     }
 
-    void loadResults();
+    void loadData();
   }, [selectedSeason]);
 
-  const anglerStats = useMemo<AnglerStatRow[]>(() => {
-    // 1. Find top weight per (match_id, section_name) to flag section wins
-    const sectionTopOz = new Map<string, number>();
-    for (const r of results) {
-      if (r.is_dnw || !r.section_name) continue;
-      const key = `${r.match_id}__${r.section_name}`;
-      const prev = sectionTopOz.get(key) ?? 0;
-      if (r.total_weight_oz > prev) {
-        sectionTopOz.set(key, r.total_weight_oz);
-      }
-    }
-
-    // 2. Group results by angler
-    const byAngler = new Map<
-      string,
-      { angler: Angler; items: (MatchResult & { isSectionWin: boolean })[] }
-    >();
-
-    for (const r of results) {
-      if (!r.angler) continue;
-      const key = `${r.match_id}__${r.section_name ?? ''}`;
-      const top = sectionTopOz.get(key) ?? 0;
-      const isSectionWin = Boolean(
-        !r.is_dnw && r.section_name && top > 0 && r.total_weight_oz === top
-      );
-
-      const entry = byAngler.get(r.angler_id) ?? { angler: r.angler, items: [] };
-      entry.items.push({ ...r, isSectionWin });
-      byAngler.set(r.angler_id, entry);
-    }
-
-    // 3. Build stats rows
-    const rows: AnglerStatRow[] = [];
-    for (const { angler, items } of byAngler.values()) {
-      const sortedItems = [...items].sort((a, b) =>
-        (b.match?.match_date ?? '').localeCompare(a.match?.match_date ?? '')
-      );
-      const totalOz = items.reduce((sum, r) => sum + (r.is_dnw ? 0 : r.total_weight_oz), 0);
-      const bestOz = Math.max(0, ...items.map((r) => (r.is_dnw ? 0 : r.total_weight_oz)));
-      const sectionWins = items.filter((r) => r.isSectionWin).length;
-      const dnws = items.filter((r) => r.is_dnw).length;
-
-      rows.push({
-        angler,
-        matches: items.length,
-        totalOz,
-        avgOz: items.length > 0 ? Math.round(totalOz / items.length) : 0,
-        bestOz,
-        sectionWins,
-        dnws,
-        results: sortedItems,
-      });
-    }
-
-    return rows;
-  }, [results]);
+  const { anglerStats } = useMemo(() => calculateStats(results, pegs), [results, pegs]);
 
   const filteredAndSorted = useMemo(() => {
     const q = search.trim().toLowerCase();
@@ -127,8 +81,10 @@ export function AnglersPage({ selectedSeason }: AnglersPageProps) {
       : anglerStats;
 
     return [...filtered].sort((a, b) => {
-      const diff = a[sortKey] - b[sortKey];
-      if (diff !== 0) return sortAsc ? diff : -diff;
+      const valA = a[sortKey] ?? (sortAsc ? 9999 : -1);
+      const valB = b[sortKey] ?? (sortAsc ? 9999 : -1);
+      const diff = valA - valB;
+      if (Math.abs(diff) > 0.0001) return sortAsc ? diff : -diff;
       return b.totalOz - a.totalOz || a.angler.name.localeCompare(b.angler.name);
     });
   }, [anglerStats, search, sortKey, sortAsc]);
@@ -138,7 +94,7 @@ export function AnglersPage({ selectedSeason }: AnglersPageProps) {
       setSortAsc((prev) => !prev);
     } else {
       setSortKey(key);
-      setSortAsc(false);
+      setSortAsc(LOWEST_FIRST_KEYS.includes(key));
     }
   }
 
@@ -166,34 +122,33 @@ export function AnglersPage({ selectedSeason }: AnglersPageProps) {
 
       {/* Sortable Table */}
       <div className="bg-white rounded-2xl border border-slate-200 shadow-sm overflow-hidden">
-        <div className="px-4 py-3 border-b border-slate-100 flex items-center justify-between">
-          <div>
-            <h2 className="font-bold text-slate-900 text-sm sm:text-base">
-              Individual Angler Stats ({filteredAndSorted.length})
-            </h2>
-            <p className="text-[11px] text-slate-500">
-              Tap column headers to sort • Tap any angler for match history
-            </p>
-          </div>
+        <div className="px-4 py-3 border-b border-slate-100">
+          <h2 className="font-bold text-slate-900 text-sm sm:text-base">
+            Individual Angler Stats ({filteredAndSorted.length})
+          </h2>
+          <p className="text-[11px] text-slate-500">
+            Tap any column to sort (Weight, Sec Pts, Avg Peg Rank) • Tap an angler for full history
+          </p>
         </div>
 
         {filteredAndSorted.length === 0 ? (
-          <div className="p-8 text-center text-sm text-slate-500">
-            No anglers found.
-          </div>
+          <div className="p-8 text-center text-sm text-slate-500">No anglers found.</div>
         ) : (
           <div className="overflow-x-auto">
             <table className="w-full text-left border-collapse">
               <thead>
                 <tr className="bg-slate-50 border-b border-slate-200 text-[11px] uppercase tracking-wider text-slate-500">
                   <th className="py-2.5 pl-3 pr-2 w-8">#</th>
-                  <th className="py-2.5 px-2 sticky left-0 bg-slate-50">Angler</th>
+                  <th className="py-2.5 px-2 sticky left-0 bg-slate-50 z-10">Angler</th>
                   {(
                     [
-                      ['totalOz', 'Total'],
-                      ['avgOz', 'Avg'],
+                      ['totalOz', 'Total Wt'],
+                      ['totalSecPts', 'Sec Pts'],
+                      ['avgSecPts', 'Avg Sec'],
+                      ['avgPegRank', 'Avg Peg'],
+                      ['avgOz', 'Avg Wt'],
                       ['bestOz', 'Best'],
-                      ['sectionWins', 'Sec'],
+                      ['sectionWins', 'Sec W'],
                       ['matches', 'Rds'],
                     ] as [SortKey, string][]
                   ).map(([key, label]) => (
@@ -237,6 +192,17 @@ export function AnglersPage({ selectedSeason }: AnglersPageProps) {
                     <td className="py-2.5 px-2 text-right font-bold text-slate-950 tabular-nums whitespace-nowrap">
                       {formatWeight(row.totalOz)}
                     </td>
+                    <td className="py-2.5 px-2 text-right font-semibold text-slate-800 tabular-nums whitespace-nowrap">
+                      {Number.isInteger(row.totalSecPts)
+                        ? row.totalSecPts
+                        : row.totalSecPts.toFixed(1)}
+                    </td>
+                    <td className="py-2.5 px-2 text-right text-xs text-slate-600 tabular-nums whitespace-nowrap">
+                      {row.avgSecPts !== null ? row.avgSecPts.toFixed(2) : '—'}
+                    </td>
+                    <td className="py-2.5 px-2 text-right text-xs font-medium text-indigo-700 tabular-nums whitespace-nowrap">
+                      {row.avgPegRank !== null ? `#${row.avgPegRank.toFixed(1)}` : '—'}
+                    </td>
                     <td className="py-2.5 px-2 text-right text-xs text-slate-600 tabular-nums whitespace-nowrap">
                       {formatWeight(row.avgOz)}
                     </td>
@@ -245,7 +211,7 @@ export function AnglersPage({ selectedSeason }: AnglersPageProps) {
                     </td>
                     <td className="py-2.5 px-2 text-right whitespace-nowrap">
                       {row.sectionWins > 0 ? (
-                        <span className="inline-flex items-center gap-0.5 text-xs font-bold px-1.5 py-0.5 rounded bg-emerald-100 text-emerald-800">
+                        <span className="inline-flex items-center text-xs font-bold px-1.5 py-0.5 rounded bg-emerald-100 text-emerald-800">
                           {row.sectionWins}
                         </span>
                       ) : (
@@ -277,7 +243,9 @@ export function AnglersPage({ selectedSeason }: AnglersPageProps) {
               <div>
                 <div className="flex items-center gap-1.5 text-xs text-amber-400 font-semibold">
                   <Users className="w-3.5 h-3.5" />
-                  <span>{selectedAngler.angler.is_guest ? 'Substitute / Guest' : 'League Angler'}</span>
+                  <span>
+                    {selectedAngler.angler.is_guest ? 'Substitute / Guest' : 'League Angler'}
+                  </span>
                 </div>
                 <h3 className="text-lg font-bold mt-0.5">{selectedAngler.angler.name}</h3>
               </div>
@@ -293,21 +261,28 @@ export function AnglersPage({ selectedSeason }: AnglersPageProps) {
             {/* Summary Stat Cards */}
             <div className="grid grid-cols-4 gap-2 p-4 bg-slate-50 border-b border-slate-200 text-center">
               <div className="bg-white rounded-xl border border-slate-200 p-2">
-                <div className="text-[10px] font-semibold uppercase text-slate-400">Total</div>
+                <div className="text-[10px] font-semibold uppercase text-slate-400">Total Wt</div>
                 <div className="text-xs sm:text-sm font-bold text-slate-900 tabular-nums">
                   {formatWeight(selectedAngler.totalOz)}
                 </div>
               </div>
               <div className="bg-white rounded-xl border border-slate-200 p-2">
-                <div className="text-[10px] font-semibold uppercase text-slate-400">Avg</div>
+                <div className="text-[10px] font-semibold uppercase text-slate-400">Sec Pts</div>
                 <div className="text-xs sm:text-sm font-bold text-slate-900 tabular-nums">
-                  {formatWeight(selectedAngler.avgOz)}
+                  {Number.isInteger(selectedAngler.totalSecPts)
+                    ? selectedAngler.totalSecPts
+                    : selectedAngler.totalSecPts.toFixed(1)}
+                  <span className="text-[10px] font-normal text-slate-400 ml-0.5">
+                    ({selectedAngler.avgSecPts?.toFixed(1) ?? '—'})
+                  </span>
                 </div>
               </div>
               <div className="bg-white rounded-xl border border-slate-200 p-2">
-                <div className="text-[10px] font-semibold uppercase text-slate-400">Best</div>
-                <div className="text-xs sm:text-sm font-bold text-slate-900 tabular-nums">
-                  {formatWeight(selectedAngler.bestOz)}
+                <div className="text-[10px] font-semibold uppercase text-slate-400">Avg Peg</div>
+                <div className="text-xs sm:text-sm font-bold text-indigo-700 tabular-nums">
+                  {selectedAngler.avgPegRank !== null
+                    ? `#${selectedAngler.avgPegRank.toFixed(1)}`
+                    : '—'}
                 </div>
               </div>
               <div className="bg-white rounded-xl border border-slate-200 p-2">
@@ -323,7 +298,7 @@ export function AnglersPage({ selectedSeason }: AnglersPageProps) {
               {selectedAngler.results.map((res) => (
                 <div key={res.id} className="py-2.5 flex items-center justify-between gap-2">
                   <div className="min-w-0">
-                    <div className="flex items-center gap-1.5">
+                    <div className="flex items-center gap-1.5 flex-wrap">
                       <span className="text-sm font-semibold text-slate-900">
                         {res.match?.title ?? `Round ${res.match?.round_number ?? '?'}`}
                       </span>
@@ -334,20 +309,36 @@ export function AnglersPage({ selectedSeason }: AnglersPageProps) {
                         </span>
                       )}
                     </div>
-                    <div className="text-xs text-slate-500">
-                      {res.peg ? `${res.peg.lake} — Peg ${res.peg.peg_number}` : 'No peg recorded'}
+                    <div className="text-xs text-slate-500 flex items-center gap-1.5 flex-wrap mt-0.5">
+                      <span>
+                        {res.peg
+                          ? `${res.peg.lake} — Peg ${res.peg.peg_number}`
+                          : 'No peg recorded'}
+                      </span>
+                      {res.pegRank !== null && (
+                        <span className="text-[10px] font-semibold px-1.5 py-0.5 rounded bg-indigo-50 text-indigo-700">
+                          Peg Rank #{res.pegRank}
+                        </span>
+                      )}
                     </div>
                   </div>
-                  <div className="flex items-center gap-1.5 shrink-0">
-                    {res.isSectionWin && (
-                      <span className="inline-flex items-center gap-0.5 text-[10px] font-bold px-1.5 py-0.5 rounded bg-emerald-100 text-emerald-800">
-                        <Award className="w-3 h-3" />
-                        SEC
+                  <div className="text-right shrink-0">
+                    <div className="flex items-center justify-end gap-1.5">
+                      {res.isSectionWin && (
+                        <span className="inline-flex items-center gap-0.5 text-[10px] font-bold px-1.5 py-0.5 rounded bg-emerald-100 text-emerald-800">
+                          <Award className="w-3 h-3" />
+                          SEC
+                        </span>
+                      )}
+                      <span className="text-sm font-bold text-slate-900 tabular-nums">
+                        {formatWeight(res.total_weight_oz, res.is_dnw)}
                       </span>
+                    </div>
+                    {res.sectionRank !== null && (
+                      <div className="text-[11px] text-slate-500">
+                        {formatOrdinal(res.sectionRank)} of {res.sectionSize} in sec
+                      </div>
                     )}
-                    <span className="text-sm font-bold text-slate-900 tabular-nums">
-                      {formatWeight(res.total_weight_oz, res.is_dnw)}
-                    </span>
                   </div>
                 </div>
               ))}

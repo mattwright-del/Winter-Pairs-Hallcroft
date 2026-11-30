@@ -3,6 +3,7 @@ import { Route, Routes } from 'react-router-dom';
 import { AdminProvider, useAdmin } from './context/AdminContext';
 import { Layout } from './components/Layout';
 import { LeaguePage } from './pages/LeaguePage';
+import { RoundsPage } from './pages/RoundsPage';
 import { supabase } from './lib/supabase';
 import type { Season, SeasonFilter } from './types/database';
 
@@ -77,9 +78,9 @@ function AppContent() {
         <Route
           path="/rounds"
           element={
-            <PlaceholderView
-              title="Match Rounds & Weigh-In Sheet"
-              description="6 rounds per winter. Enter pegs, 5-peg sections, substitutes, and weights for all 29 pairs."
+            <RoundsPage
+              seasons={seasons}
+              selectedSeason={selectedSeason}
             />
           }
         />

@@ -20,6 +20,53 @@ type SortKey =
 
 const LOWEST_FIRST_KEYS: SortKey[] = ['sort_order', 'avgSectionPos'];
 
+interface LakeTheme {
+  rowBorder: string;
+  pill: string;
+  dot: string;
+  modalPill: string;
+}
+
+function getLakeTheme(lake: string): LakeTheme {
+  switch (lake) {
+    case 'Moat (Outer)':
+      return {
+        rowBorder: 'border-l-4 border-l-blue-500',
+        pill: 'bg-blue-50 text-blue-700 border-blue-200',
+        dot: 'bg-blue-500',
+        modalPill: 'bg-blue-500/20 text-blue-200 border-blue-400/30',
+      };
+    case 'Moat (Island)':
+      return {
+        rowBorder: 'border-l-4 border-l-indigo-500',
+        pill: 'bg-indigo-50 text-indigo-700 border-indigo-200',
+        dot: 'bg-indigo-500',
+        modalPill: 'bg-indigo-500/20 text-indigo-200 border-indigo-400/30',
+      };
+    case 'Bridge (Outer)':
+      return {
+        rowBorder: 'border-l-4 border-l-emerald-600',
+        pill: 'bg-emerald-50 text-emerald-800 border-emerald-200',
+        dot: 'bg-emerald-600',
+        modalPill: 'bg-emerald-500/20 text-emerald-200 border-emerald-400/30',
+      };
+    case 'Croft':
+      return {
+        rowBorder: 'border-l-4 border-l-lime-500',
+        pill: 'bg-lime-50 text-lime-800 border-lime-300',
+        dot: 'bg-lime-500',
+        modalPill: 'bg-lime-500/20 text-lime-200 border-lime-400/30',
+      };
+    default:
+      return {
+        rowBorder: 'border-l-4 border-l-slate-300',
+        pill: 'bg-slate-100 text-slate-700 border-slate-200',
+        dot: 'bg-slate-400',
+        modalPill: 'bg-slate-800 text-slate-200 border-slate-700',
+      };
+  }
+}
+
 export function PegsPage({ selectedSeason }: PegsPageProps) {
   const [pegs, setPegs] = useState<Peg[]>([]);
   const [results, setResults] = useState<MatchResult[]>([]);
@@ -132,10 +179,11 @@ export function PegsPage({ selectedSeason }: PegsPageProps) {
   }
 
   const isStatSort = sortKey !== 'sort_order';
+  const selectedModalTheme = selectedPeg ? getLakeTheme(selectedPeg.peg.lake) : null;
 
   return (
     <div className="space-y-4">
-      {/* Lake Filter Pills */}
+      {/* Lake Filter Pills (also serves as Zone Colour Legend) */}
       <div className="flex items-center gap-2 overflow-x-auto pb-1">
         <button
           type="button"
@@ -148,20 +196,29 @@ export function PegsPage({ selectedSeason }: PegsPageProps) {
         >
           All Lakes ({visiblePegStats.length})
         </button>
-        {lakes.map((lake) => (
-          <button
-            key={lake}
-            type="button"
-            onClick={() => setLakeFilter(lake)}
-            className={`px-3.5 py-2 rounded-xl text-xs sm:text-sm font-semibold whitespace-nowrap border transition ${
-              activeLakeFilter === lake
-                ? 'bg-slate-900 text-white border-slate-900'
-                : 'bg-white text-slate-700 border-slate-200 hover:bg-slate-50'
-            }`}
-          >
-            {lake}
-          </button>
-        ))}
+        {lakes.map((lake) => {
+          const theme = getLakeTheme(lake);
+          const isSelected = activeLakeFilter === lake;
+          return (
+            <button
+              key={lake}
+              type="button"
+              onClick={() => setLakeFilter(lake)}
+              className={`inline-flex items-center gap-2 px-3.5 py-2 rounded-xl text-xs sm:text-sm font-semibold whitespace-nowrap border transition ${
+                isSelected
+                  ? 'bg-slate-900 text-white border-slate-900'
+                  : 'bg-white text-slate-700 border-slate-200 hover:bg-slate-50'
+              }`}
+            >
+              <span
+                className={`w-2.5 h-2.5 rounded-full shrink-0 ${theme.dot} ${
+                  isSelected ? 'ring-2 ring-white/60' : ''
+                }`}
+              />
+              <span>{lake}</span>
+            </button>
+          );
+        })}
       </div>
 
       {/* Peg Form Table */}
@@ -223,13 +280,14 @@ export function PegsPage({ selectedSeason }: PegsPageProps) {
             <tbody className="divide-y divide-slate-100 text-sm">
               {filteredAndSorted.map((row, idx) => {
                 const displayRank = idx + 1;
+                const theme = getLakeTheme(row.peg.lake);
                 return (
                   <tr
                     key={row.peg.id}
                     onClick={() => setSelectedPeg(row)}
-                    className="cursor-pointer hover:bg-amber-50/60 transition"
+                    className="group cursor-pointer hover:bg-amber-50/60 transition"
                   >
-                    <td className="py-2.5 pl-3 pr-2 whitespace-nowrap">
+                    <td className={`py-2.5 pl-2.5 pr-2 whitespace-nowrap ${theme.rowBorder}`}>
                       {row.timesFished > 0 ? (
                         <span
                           className={`inline-flex items-center justify-center min-w-[26px] h-6 px-1.5 rounded-full text-xs font-bold ${
@@ -248,11 +306,16 @@ export function PegsPage({ selectedSeason }: PegsPageProps) {
                         <span className="text-xs text-slate-300">—</span>
                       )}
                     </td>
-                    <td className="py-2.5 px-2 whitespace-nowrap sticky left-0 bg-white">
+                    <td className="py-2.5 px-2 whitespace-nowrap sticky left-0 bg-white group-hover:bg-amber-50/60 transition">
                       <div className="font-bold text-slate-900">
                         Peg {row.peg.peg_number}
                       </div>
-                      <div className="text-[11px] text-slate-500">{row.peg.lake}</div>
+                      <span
+                        className={`inline-flex items-center gap-1 mt-0.5 px-1.5 py-0.5 rounded-md border text-[10px] font-semibold ${theme.pill}`}
+                      >
+                        <span className={`w-1.5 h-1.5 rounded-full ${theme.dot}`} />
+                        {row.peg.lake}
+                      </span>
                     </td>
                     <td className="py-2.5 px-2 text-right font-bold text-slate-950 tabular-nums whitespace-nowrap">
                       {row.timesFished > 0 ? formatWeight(row.totalOz) : '—'}
@@ -287,7 +350,7 @@ export function PegsPage({ selectedSeason }: PegsPageProps) {
       </div>
 
       {/* Tap-to-Open Peg History Modal */}
-      {selectedPeg && (
+      {selectedPeg && selectedModalTheme && (
         <div
           className="fixed inset-0 z-50 bg-slate-950/60 flex items-end sm:items-center justify-center p-0 sm:p-4"
           onClick={() => setSelectedPeg(null)}
@@ -298,7 +361,7 @@ export function PegsPage({ selectedSeason }: PegsPageProps) {
           >
             <div className="px-5 py-4 bg-slate-900 text-white flex items-start justify-between gap-3">
               <div>
-                <div className="flex items-center gap-1.5 text-xs text-amber-400 font-semibold">
+                <div className="inline-flex items-center gap-1.5 px-2 py-0.5 rounded-md border text-xs font-semibold mb-1 ${selectedModalTheme.modalPill}">
                   <MapPin className="w-3.5 h-3.5" />
                   <span>
                     {selectedPeg.peg.lake} • {selectedPeg.peg.zone}

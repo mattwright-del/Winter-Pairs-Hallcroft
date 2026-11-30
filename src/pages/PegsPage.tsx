@@ -10,7 +10,6 @@ interface PegsPageProps {
 }
 
 type SortKey =
-  | 'pegRank'
   | 'sort_order'
   | 'avgSectionPos'
   | 'totalOz'
@@ -19,14 +18,14 @@ type SortKey =
   | 'sectionWins'
   | 'timesFished';
 
-const LOWEST_FIRST_KEYS: SortKey[] = ['pegRank', 'sort_order', 'avgSectionPos'];
+const LOWEST_FIRST_KEYS: SortKey[] = ['sort_order', 'avgSectionPos'];
 
 export function PegsPage({ selectedSeason }: PegsPageProps) {
   const [pegs, setPegs] = useState<Peg[]>([]);
   const [results, setResults] = useState<MatchResult[]>([]);
   const [loading, setLoading] = useState(true);
   const [lakeFilter, setLakeFilter] = useState<string>('ALL');
-  const [sortKey, setSortKey] = useState<SortKey>('pegRank');
+  const [sortKey, setSortKey] = useState<SortKey>('avgSectionPos');
   const [sortAsc, setSortAsc] = useState(true);
   const [selectedPeg, setSelectedPeg] = useState<PegStatRow | null>(null);
 
@@ -72,17 +71,26 @@ export function PegsPage({ selectedSeason }: PegsPageProps) {
     void loadPegData();
   }, [selectedSeason]);
 
-  const lakes = useMemo(() => {
-    return Array.from(new Set(pegs.map((p) => p.lake)));
-  }, [pegs]);
-
   const { pegStats } = useMemo(() => calculateStats(results, pegs), [results, pegs]);
+
+  const visiblePegStats = useMemo(() => {
+    return results.length > 0
+      ? pegStats.filter((row) => row.timesFished > 0)
+      : pegStats;
+  }, [pegStats, results.length]);
+
+  const lakes = useMemo(() => {
+    return Array.from(new Set(visiblePegStats.map((row) => row.peg.lake)));
+  }, [visiblePegStats]);
+
+  const activeLakeFilter =
+    lakeFilter === 'ALL' || lakes.includes(lakeFilter) ? lakeFilter : 'ALL';
 
   const filteredAndSorted = useMemo(() => {
     const filtered =
-      lakeFilter === 'ALL'
-        ? pegStats
-        : pegStats.filter((row) => row.peg.lake === lakeFilter);
+      activeLakeFilter === 'ALL'
+        ? visiblePegStats
+        : visiblePegStats.filter((row) => row.peg.lake === activeLakeFilter);
 
     return [...filtered].sort((a, b) => {
       if (sortKey === 'sort_order') {
@@ -95,7 +103,7 @@ export function PegsPage({ selectedSeason }: PegsPageProps) {
       if (Math.abs(diff) > 0.0001) return sortAsc ? diff : -diff;
       return b.avgOz - a.avgOz || a.peg.sort_order - b.peg.sort_order;
     });
-  }, [pegStats, lakeFilter, sortKey, sortAsc]);
+  }, [visiblePegStats, activeLakeFilter, sortKey, sortAsc]);
 
   function handleSort(key: SortKey) {
     if (sortKey === key) {
@@ -114,6 +122,8 @@ export function PegsPage({ selectedSeason }: PegsPageProps) {
     );
   }
 
+  const isStatSort = sortKey !== 'sort_order';
+
   return (
     <div className="space-y-4">
       {/* Lake Filter Pills */}
@@ -122,12 +132,12 @@ export function PegsPage({ selectedSeason }: PegsPageProps) {
           type="button"
           onClick={() => setLakeFilter('ALL')}
           className={`px-3.5 py-2 rounded-xl text-xs sm:text-sm font-semibold whitespace-nowrap border transition ${
-            lakeFilter === 'ALL'
+            activeLakeFilter === 'ALL'
               ? 'bg-slate-900 text-white border-slate-900'
               : 'bg-white text-slate-700 border-slate-200 hover:bg-slate-50'
           }`}
         >
-          All Lakes ({pegs.length})
+          All Lakes ({visiblePegStats.length})
         </button>
         {lakes.map((lake) => (
           <button
@@ -135,7 +145,7 @@ export function PegsPage({ selectedSeason }: PegsPageProps) {
             type="button"
             onClick={() => setLakeFilter(lake)}
             className={`px-3.5 py-2 rounded-xl text-xs sm:text-sm font-semibold whitespace-nowrap border transition ${
-              lakeFilter === lake
+              activeLakeFilter === lake
                 ? 'bg-slate-900 text-white border-slate-900'
                 : 'bg-white text-slate-700 border-slate-200 hover:bg-slate-50'
             }`}
@@ -152,7 +162,7 @@ export function PegsPage({ selectedSeason }: PegsPageProps) {
             Hallcroft Peg Rankings &amp; Form Guide
           </h2>
           <p className="text-[11px] text-slate-500">
-            Ranked by Avg Section Position, then Avg Weight • Tap any peg for full history
+            Tap any column header to re-rank • Tap any peg for full history
           </p>
         </div>
 
@@ -160,19 +170,7 @@ export function PegsPage({ selectedSeason }: PegsPageProps) {
           <table className="w-full text-left border-collapse">
             <thead>
               <tr className="bg-slate-50 border-b border-slate-200 text-[11px] uppercase tracking-wider text-slate-500">
-                <th
-                  onClick={() => handleSort('pegRank')}
-                  className="py-2.5 pl-3 pr-2 w-12 cursor-pointer select-none hover:text-slate-900 whitespace-nowrap"
-                >
-                  <span className="inline-flex items-center gap-0.5">
-                    Rank
-                    <ArrowUpDown
-                      className={`w-3 h-3 ${
-                        sortKey === 'pegRank' ? 'text-slate-900' : 'text-slate-300'
-                      }`}
-                    />
-                  </span>
-                </th>
+                <th className="py-2.5 pl-3 pr-2 w-12 whitespace-nowrap">Rank</th>
                 <th
                   onClick={() => handleSort('sort_order')}
                   className="py-2.5 px-2 sticky left-0 bg-slate-50 z-10 cursor-pointer select-none hover:text-slate-900 whitespace-nowrap"
@@ -214,61 +212,66 @@ export function PegsPage({ selectedSeason }: PegsPageProps) {
               </tr>
             </thead>
             <tbody className="divide-y divide-slate-100 text-sm">
-              {filteredAndSorted.map((row) => (
-                <tr
-                  key={row.peg.id}
-                  onClick={() => setSelectedPeg(row)}
-                  className="cursor-pointer hover:bg-amber-50/60 transition"
-                >
-                  <td className="py-2.5 pl-3 pr-2 whitespace-nowrap">
-                    {row.pegRank !== null ? (
-                      <span
-                        className={`inline-flex items-center justify-center min-w-[26px] h-6 px-1.5 rounded-full text-xs font-bold ${
-                          row.pegRank <= 5
-                            ? 'bg-amber-400 text-slate-950'
-                            : row.pegRank <= 15
-                              ? 'bg-emerald-100 text-emerald-800'
-                              : 'bg-slate-100 text-slate-600'
-                        }`}
-                      >
-                        #{row.pegRank}
-                      </span>
-                    ) : (
-                      <span className="text-xs text-slate-300">—</span>
-                    )}
-                  </td>
-                  <td className="py-2.5 px-2 whitespace-nowrap sticky left-0 bg-white">
-                    <div className="font-bold text-slate-900">
-                      Peg {row.peg.peg_number}
-                    </div>
-                    <div className="text-[11px] text-slate-500">{row.peg.lake}</div>
-                  </td>
-                  <td className="py-2.5 px-2 text-right font-semibold text-indigo-700 tabular-nums whitespace-nowrap">
-                    {row.avgSectionPos !== null ? row.avgSectionPos.toFixed(2) : '—'}
-                  </td>
-                  <td className="py-2.5 px-2 text-right font-bold text-slate-950 tabular-nums whitespace-nowrap">
-                    {row.timesFished > 0 ? formatWeight(row.totalOz) : '—'}
-                  </td>
-                  <td className="py-2.5 px-2 text-right text-xs font-medium text-slate-700 tabular-nums whitespace-nowrap">
-                    {row.timesFished > 0 ? formatWeight(row.avgOz) : '—'}
-                  </td>
-                  <td className="py-2.5 px-2 text-right text-xs text-slate-600 tabular-nums whitespace-nowrap">
-                    {row.timesFished > 0 ? formatWeight(row.bestOz) : '—'}
-                  </td>
-                  <td className="py-2.5 px-2 text-right whitespace-nowrap">
-                    {row.sectionWins > 0 ? (
-                      <span className="inline-flex items-center text-xs font-bold px-1.5 py-0.5 rounded bg-emerald-100 text-emerald-800">
-                        {row.sectionWins}
-                      </span>
-                    ) : (
-                      <span className="text-xs text-slate-400">0</span>
-                    )}
-                  </td>
-                  <td className="py-2.5 pl-2 pr-3 text-right text-xs text-slate-500 tabular-nums">
-                    {row.timesFished}
-                  </td>
-                </tr>
-              ))}
+              {filteredAndSorted.map((row, idx) => {
+                const displayRank = idx + 1;
+                return (
+                  <tr
+                    key={row.peg.id}
+                    onClick={() => setSelectedPeg(row)}
+                    className="cursor-pointer hover:bg-amber-50/60 transition"
+                  >
+                    <td className="py-2.5 pl-3 pr-2 whitespace-nowrap">
+                      {row.timesFished > 0 ? (
+                        <span
+                          className={`inline-flex items-center justify-center min-w-[26px] h-6 px-1.5 rounded-full text-xs font-bold ${
+                            !isStatSort
+                              ? 'bg-slate-100 text-slate-600'
+                              : displayRank <= 5
+                                ? 'bg-amber-400 text-slate-950'
+                                : displayRank <= 15
+                                  ? 'bg-emerald-100 text-emerald-800'
+                                  : 'bg-slate-100 text-slate-600'
+                          }`}
+                        >
+                          #{displayRank}
+                        </span>
+                      ) : (
+                        <span className="text-xs text-slate-300">—</span>
+                      )}
+                    </td>
+                    <td className="py-2.5 px-2 whitespace-nowrap sticky left-0 bg-white">
+                      <div className="font-bold text-slate-900">
+                        Peg {row.peg.peg_number}
+                      </div>
+                      <div className="text-[11px] text-slate-500">{row.peg.lake}</div>
+                    </td>
+                    <td className="py-2.5 px-2 text-right font-semibold text-indigo-700 tabular-nums whitespace-nowrap">
+                      {row.avgSectionPos !== null ? row.avgSectionPos.toFixed(2) : '—'}
+                    </td>
+                    <td className="py-2.5 px-2 text-right font-bold text-slate-950 tabular-nums whitespace-nowrap">
+                      {row.timesFished > 0 ? formatWeight(row.totalOz) : '—'}
+                    </td>
+                    <td className="py-2.5 px-2 text-right text-xs font-medium text-slate-700 tabular-nums whitespace-nowrap">
+                      {row.timesFished > 0 ? formatWeight(row.avgOz) : '—'}
+                    </td>
+                    <td className="py-2.5 px-2 text-right text-xs text-slate-600 tabular-nums whitespace-nowrap">
+                      {row.timesFished > 0 ? formatWeight(row.bestOz) : '—'}
+                    </td>
+                    <td className="py-2.5 px-2 text-right whitespace-nowrap">
+                      {row.sectionWins > 0 ? (
+                        <span className="inline-flex items-center text-xs font-bold px-1.5 py-0.5 rounded bg-emerald-100 text-emerald-800">
+                          {row.sectionWins}
+                        </span>
+                      ) : (
+                        <span className="text-xs text-slate-400">0</span>
+                      )}
+                    </td>
+                    <td className="py-2.5 pl-2 pr-3 text-right text-xs text-slate-500 tabular-nums">
+                      {row.timesFished}
+                    </td>
+                  </tr>
+                );
+              })}
             </tbody>
           </table>
         </div>
@@ -296,7 +299,7 @@ export function PegsPage({ selectedSeason }: PegsPageProps) {
                   <h3 className="text-lg font-bold">Peg {selectedPeg.peg.peg_number}</h3>
                   {selectedPeg.pegRank !== null && (
                     <span className="text-xs font-bold px-2 py-0.5 rounded-full bg-amber-400 text-slate-950">
-                      Rank #{selectedPeg.pegRank}
+                      Sec Rank #{selectedPeg.pegRank}
                     </span>
                   )}
                 </div>

@@ -148,7 +148,7 @@ export function RoundsPage({ seasons, selectedSeason }: RoundsPageProps) {
     }
     const { data } = await supabase
       .from('match_results')
-      .select('*, angler:anglers(*), peg:pegs(*), pair:pairs(*)')
+      .select('*, angler:anglers(*), peg:pegs(*)')
       .eq('match_id', matchId);
 
     setResults((data ?? []) as MatchResult[]);
@@ -177,10 +177,18 @@ export function RoundsPage({ seasons, selectedSeason }: RoundsPageProps) {
     const rows = pairs.map((pair) => {
       const pairRes = results.filter((r) => r.pair_id === pair.id);
       const totalOz = pairRes.reduce((sum, r) => sum + (r.is_dnw ? 0 : r.total_weight_oz), 0);
+      const hasSub = pairRes.some((r) => r.is_substitute);
+      const a1HadSub =
+        hasSub && !pairRes.some((r) => r.angler_id === pair.angler_1_id);
+      const a2HadSub =
+        hasSub && !pairRes.some((r) => r.angler_id === pair.angler_2_id);
+
       return {
         pair,
         results: pairRes,
         totalOz,
+        a1HadSub,
+        a2HadSub,
         rank: 1,
       };
     });
@@ -584,17 +592,21 @@ export function RoundsPage({ seasons, selectedSeason }: RoundsPageProps) {
                           className="w-full px-2 py-1.5 text-xs bg-white border border-slate-300 rounded-lg"
                         >
                           <option value="">Select peg...</option>
-                          {(['Moat (Outer)', 'Bridge (Outer)', 'Croft'] as const).map((lake) => (
-                            <optgroup key={lake} label={lake}>
-                              {pegs
-                                .filter((p) => p.lake === lake)
-                                .map((p) => (
-                                  <option key={p.id} value={p.id}>
-                                    {p.lake} — Peg {p.peg_number}
-                                  </option>
-                                ))}
-                            </optgroup>
-                          ))}
+                          {(['Moat (Outer)', 'Moat (Island)', 'Bridge (Outer)', 'Croft'] as const).map(
+                            (lake) => {
+                              const lakePegs = pegs.filter((p) => p.lake === lake);
+                              if (lakePegs.length === 0) return null;
+                              return (
+                                <optgroup key={lake} label={lake}>
+                                  {lakePegs.map((p) => (
+                                    <option key={p.id} value={p.id}>
+                                      {p.lake} — Peg {p.peg_number}
+                                    </option>
+                                  ))}
+                                </optgroup>
+                              );
+                            }
+                          )}
                         </select>
                       </div>
 
@@ -703,6 +715,9 @@ export function RoundsPage({ seasons, selectedSeason }: RoundsPageProps) {
                   <tbody className="divide-y divide-slate-100 text-sm">
                     {pairRoundResults.map((row) => {
                       const isPaidOnDay = row.rank <= 4 && row.totalOz > 0;
+                      const a1Name = row.pair.angler_1?.name;
+                      const a2Name = row.pair.angler_2?.name;
+
                       return (
                         <tr
                           key={row.pair.id}
@@ -723,7 +738,24 @@ export function RoundsPage({ seasons, selectedSeason }: RoundsPageProps) {
                           </td>
                           <td className="py-2.5 px-2 font-medium text-slate-900 whitespace-nowrap">
                             <div className="flex items-center gap-1.5">
-                              <span>{row.pair.pair_name}</span>
+                              {a1Name && a2Name ? (
+                                <span className="inline-flex items-center gap-1">
+                                  <span>{a1Name}</span>
+                                  {row.a1HadSub && (
+                                    <span className="text-[10px] font-bold px-1.5 py-0.5 rounded bg-amber-100 text-amber-800">
+                                      SUB
+                                    </span>
+                                  )}
+                                  <span>&amp; {a2Name}</span>
+                                  {row.a2HadSub && (
+                                    <span className="text-[10px] font-bold px-1.5 py-0.5 rounded bg-amber-100 text-amber-800">
+                                      SUB
+                                    </span>
+                                  )}
+                                </span>
+                              ) : (
+                                <span>{row.pair.pair_name}</span>
+                              )}
                               {isPaidOnDay && (
                                 <Trophy className="w-3.5 h-3.5 text-amber-500 shrink-0" />
                               )}
@@ -783,7 +815,7 @@ export function RoundsPage({ seasons, selectedSeason }: RoundsPageProps) {
                               {r.angler?.name ?? 'Unknown'}
                             </span>
                             {r.is_substitute && (
-                              <span className="text-[10px] font-bold px-1.5 py-0.5 rounded bg-amber-100 text-amber-800">
+                              <span className="text-[10px] font-bold px-1.5 py-0.5 rounded bg-amber-100 text-amber-800 shrink-0">
                                 SUB
                               </span>
                             )}

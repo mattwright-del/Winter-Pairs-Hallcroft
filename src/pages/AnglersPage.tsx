@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useState } from 'react';
-import { Award, Search, Users, X, ArrowUpDown } from 'lucide-react';
+import { Award, Search, Users, X, ArrowUpDown, ArrowUp, ArrowDown } from 'lucide-react';
 import { supabase } from '../lib/supabase';
 import { formatWeight } from '../lib/weights';
 import { calculateStats, formatOrdinal, type AnglerStatRow } from '../lib/stats';
@@ -20,6 +20,17 @@ type SortKey =
   | 'matches';
 
 const LOWEST_FIRST_KEYS: SortKey[] = ['totalSecPts', 'avgSecPts', 'avgPegRank'];
+
+const SORT_OPTIONS: { key: SortKey; tableLabel: string; pillLabel: string }[] = [
+  { key: 'totalOz', tableLabel: 'Total Wt', pillLabel: 'Total Wt' },
+  { key: 'totalSecPts', tableLabel: 'Sec Pts', pillLabel: 'Sec Pts' },
+  { key: 'avgSecPts', tableLabel: 'Avg Sec', pillLabel: 'Avg Sec' },
+  { key: 'avgPegRank', tableLabel: 'Avg Peg', pillLabel: 'Avg Peg' },
+  { key: 'avgOz', tableLabel: 'Avg Wt', pillLabel: 'Avg Wt' },
+  { key: 'bestOz', tableLabel: 'Best', pillLabel: 'Best Wt' },
+  { key: 'sectionWins', tableLabel: 'Sec W', pillLabel: 'Sec Wins' },
+  { key: 'matches', tableLabel: 'Rds', pillLabel: 'Rounds' },
+];
 
 export function AnglersPage({ selectedSeason }: AnglersPageProps) {
   const [results, setResults] = useState<MatchResult[]>([]);
@@ -126,117 +137,244 @@ export function AnglersPage({ selectedSeason }: AnglersPageProps) {
         />
       </div>
 
-      {/* Sortable Table */}
+      {/* Main Card Container */}
       <div className="bg-white rounded-2xl border border-slate-200 shadow-sm overflow-hidden">
         <div className="px-4 py-3 border-b border-slate-100">
           <h2 className="font-bold text-slate-900 text-sm sm:text-base">
             Individual Angler Stats ({filteredAndSorted.length})
           </h2>
-          <p className="text-[11px] text-slate-500">
+          <p className="text-[11px] text-slate-500 hidden sm:block">
             Tap any column to sort (Weight, Sec Pts, Avg Peg Rank) • Tap an angler for full history
           </p>
+          <p className="text-[11px] text-slate-500 sm:hidden">
+            Sort by stat below • Tap any angler for full history
+          </p>
+        </div>
+
+        {/* Mobile Sort Pills */}
+        <div className="sm:hidden px-3 py-2.5 bg-slate-50 border-b border-slate-200 flex items-center gap-1.5 overflow-x-auto">
+          {SORT_OPTIONS.map(({ key, pillLabel }) => {
+            const active = sortKey === key;
+            return (
+              <button
+                key={key}
+                type="button"
+                onClick={() => handleSort(key)}
+                className={`shrink-0 inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg text-xs font-semibold transition ${
+                  active
+                    ? 'bg-slate-900 text-white shadow-xs'
+                    : 'bg-white text-slate-600 border border-slate-200 hover:bg-slate-100'
+                }`}
+              >
+                <span>{pillLabel}</span>
+                {active &&
+                  (sortAsc ? (
+                    <ArrowUp className="w-3 h-3 text-amber-400" />
+                  ) : (
+                    <ArrowDown className="w-3 h-3 text-amber-400" />
+                  ))}
+              </button>
+            );
+          })}
         </div>
 
         {filteredAndSorted.length === 0 ? (
           <div className="p-8 text-center text-sm text-slate-500">No anglers found.</div>
         ) : (
-          <div className="overflow-x-auto">
-            <table className="w-full text-left border-collapse">
-              <thead>
-                <tr className="bg-slate-50 border-b border-slate-200 text-[11px] uppercase tracking-wider text-slate-500">
-                  <th className="py-2.5 pl-3 pr-2 w-8">#</th>
-                  <th className="py-2.5 px-2 sticky left-0 bg-slate-50 z-10">Angler</th>
-                  {(
-                    [
-                      ['totalOz', 'Total Wt'],
-                      ['totalSecPts', 'Sec Pts'],
-                      ['avgSecPts', 'Avg Sec'],
-                      ['avgPegRank', 'Avg Peg'],
-                      ['avgOz', 'Avg Wt'],
-                      ['bestOz', 'Best'],
-                      ['sectionWins', 'Sec W'],
-                      ['matches', 'Rds'],
-                    ] as [SortKey, string][]
-                  ).map(([key, label]) => (
-                    <th
-                      key={key}
-                      onClick={() => handleSort(key)}
-                      className="py-2.5 px-2 text-right whitespace-nowrap cursor-pointer select-none hover:text-slate-900"
-                    >
-                      <span className="inline-flex items-center gap-0.5 justify-end">
-                        {label}
-                        <ArrowUpDown
-                          className={`w-3 h-3 ${
-                            sortKey === key ? 'text-slate-900' : 'text-slate-300'
-                          }`}
-                        />
-                      </span>
-                    </th>
-                  ))}
-                </tr>
-              </thead>
-              <tbody className="divide-y divide-slate-100 text-sm">
-                {filteredAndSorted.map((row, idx) => (
-                  <tr
+          <>
+            {/* Mobile Card List (Zero Horizontal Scroll) */}
+            <div className="sm:hidden divide-y divide-slate-100">
+              {filteredAndSorted.map((row, idx) => {
+                const formattedSecPts = Number.isInteger(row.totalSecPts)
+                  ? row.totalSecPts
+                  : row.totalSecPts.toFixed(1);
+
+                return (
+                  <button
                     key={row.angler.id}
+                    type="button"
                     onClick={() => setSelectedAngler(row)}
-                    className="cursor-pointer hover:bg-amber-50/60 transition"
+                    className="w-full text-left px-3.5 py-3 hover:bg-amber-50/60 active:bg-amber-50 transition space-y-2.5"
                   >
-                    <td className="py-2.5 pl-3 pr-2 text-xs font-semibold text-slate-400">
-                      {idx + 1}
-                    </td>
-                    <td className="py-2.5 px-2 font-medium text-slate-900 whitespace-nowrap sticky left-0 bg-white">
-                      <div className="flex items-center gap-1.5">
-                        <span>{row.angler.name}</span>
-                        {row.angler.is_guest && (
-                          <span className="text-[10px] font-bold px-1.5 py-0.5 rounded bg-amber-100 text-amber-800">
-                            SUB
-                          </span>
-                        )}
-                      </div>
-                      {row.subbedForNames.length > 0 && (
-                        <div className="text-[11px] font-normal text-amber-700">
-                          Sub for {row.subbedForNames.join(', ')}
-                        </div>
-                      )}
-                    </td>
-                    <td className="py-2.5 px-2 text-right font-bold text-slate-950 tabular-nums whitespace-nowrap">
-                      {formatWeight(row.totalOz)}
-                    </td>
-                    <td className="py-2.5 px-2 text-right font-semibold text-slate-800 tabular-nums whitespace-nowrap">
-                      {Number.isInteger(row.totalSecPts)
-                        ? row.totalSecPts
-                        : row.totalSecPts.toFixed(1)}
-                    </td>
-                    <td className="py-2.5 px-2 text-right text-xs text-slate-600 tabular-nums whitespace-nowrap">
-                      {row.avgSecPts !== null ? row.avgSecPts.toFixed(2) : '—'}
-                    </td>
-                    <td className="py-2.5 px-2 text-right text-xs font-medium text-indigo-700 tabular-nums whitespace-nowrap">
-                      {row.avgPegRank !== null ? `#${row.avgPegRank.toFixed(1)}` : '—'}
-                    </td>
-                    <td className="py-2.5 px-2 text-right text-xs text-slate-600 tabular-nums whitespace-nowrap">
-                      {formatWeight(row.avgOz)}
-                    </td>
-                    <td className="py-2.5 px-2 text-right text-xs text-slate-600 tabular-nums whitespace-nowrap">
-                      {formatWeight(row.bestOz)}
-                    </td>
-                    <td className="py-2.5 px-2 text-right whitespace-nowrap">
-                      {row.sectionWins > 0 ? (
-                        <span className="inline-flex items-center text-xs font-bold px-1.5 py-0.5 rounded bg-emerald-100 text-emerald-800">
-                          {row.sectionWins}
+                    {/* Top Row: Rank, Name & Total Weight */}
+                    <div className="flex items-start justify-between gap-3">
+                      <div className="flex items-start gap-2.5 min-w-0">
+                        <span className="mt-0.5 w-6 h-6 rounded-full bg-slate-100 text-slate-600 text-xs font-bold inline-flex items-center justify-center shrink-0">
+                          {idx + 1}
                         </span>
-                      ) : (
-                        <span className="text-xs text-slate-400">0</span>
-                      )}
-                    </td>
-                    <td className="py-2.5 pl-2 pr-3 text-right text-xs text-slate-500 tabular-nums">
-                      {row.matches}
-                    </td>
+                        <div className="min-w-0">
+                          <div className="flex items-center gap-1.5 flex-wrap">
+                            <span className="font-bold text-sm text-slate-900 leading-snug">
+                              {row.angler.name}
+                            </span>
+                            {row.angler.is_guest && (
+                              <span className="text-[10px] font-bold px-1.5 py-0.5 rounded bg-amber-100 text-amber-800">
+                                SUB
+                              </span>
+                            )}
+                          </div>
+                          {row.subbedForNames.length > 0 && (
+                            <div className="text-[11px] text-amber-700 mt-0.5">
+                              Sub for {row.subbedForNames.join(', ')}
+                            </div>
+                          )}
+                        </div>
+                      </div>
+
+                      <div className="text-right shrink-0">
+                        <div className="text-sm font-extrabold text-slate-950 tabular-nums">
+                          {formatWeight(row.totalOz)}
+                        </div>
+                        <div className="text-[11px] text-slate-400 font-medium tabular-nums">
+                          {row.matches} {row.matches === 1 ? 'rd' : 'rds'}
+                        </div>
+                      </div>
+                    </div>
+
+                    {/* Bottom 3x2 Stat Grid */}
+                    <div className="grid grid-cols-3 gap-1.5 bg-slate-50 rounded-xl p-2 border border-slate-100 text-center">
+                      <div>
+                        <div className="text-[10px] uppercase tracking-wide text-slate-400 font-semibold">
+                          Sec Pts
+                        </div>
+                        <div className="text-xs font-bold text-slate-800 tabular-nums">
+                          {formattedSecPts}
+                        </div>
+                      </div>
+                      <div>
+                        <div className="text-[10px] uppercase tracking-wide text-slate-400 font-semibold">
+                          Avg Sec
+                        </div>
+                        <div className="text-xs font-semibold text-slate-700 tabular-nums">
+                          {row.avgSecPts !== null ? row.avgSecPts.toFixed(2) : '—'}
+                        </div>
+                      </div>
+                      <div>
+                        <div className="text-[10px] uppercase tracking-wide text-slate-400 font-semibold">
+                          Avg Peg
+                        </div>
+                        <div className="text-xs font-bold text-indigo-700 tabular-nums">
+                          {row.avgPegRank !== null ? `#${row.avgPegRank.toFixed(1)}` : '—'}
+                        </div>
+                      </div>
+                      <div>
+                        <div className="text-[10px] uppercase tracking-wide text-slate-400 font-semibold">
+                          Avg Wt
+                        </div>
+                        <div className="text-xs font-semibold text-slate-700 tabular-nums">
+                          {formatWeight(row.avgOz)}
+                        </div>
+                      </div>
+                      <div>
+                        <div className="text-[10px] uppercase tracking-wide text-slate-400 font-semibold">
+                          Best
+                        </div>
+                        <div className="text-xs font-semibold text-slate-700 tabular-nums">
+                          {formatWeight(row.bestOz)}
+                        </div>
+                      </div>
+                      <div>
+                        <div className="text-[10px] uppercase tracking-wide text-slate-400 font-semibold">
+                          Sec Wins
+                        </div>
+                        <div className="text-xs font-bold text-emerald-700 tabular-nums">
+                          {row.sectionWins}
+                        </div>
+                      </div>
+                    </div>
+                  </button>
+                );
+              })}
+            </div>
+
+            {/* Desktop Full Table */}
+            <div className="hidden sm:block overflow-x-auto">
+              <table className="w-full text-left border-collapse">
+                <thead>
+                  <tr className="bg-slate-50 border-b border-slate-200 text-[11px] uppercase tracking-wider text-slate-500">
+                    <th className="py-2.5 pl-3 pr-2 w-8">#</th>
+                    <th className="py-2.5 px-2 sticky left-0 bg-slate-50 z-10">Angler</th>
+                    {SORT_OPTIONS.map(({ key, tableLabel }) => (
+                      <th
+                        key={key}
+                        onClick={() => handleSort(key)}
+                        className="py-2.5 px-2 text-right whitespace-nowrap cursor-pointer select-none hover:text-slate-900"
+                      >
+                        <span className="inline-flex items-center gap-0.5 justify-end">
+                          {tableLabel}
+                          <ArrowUpDown
+                            className={`w-3 h-3 ${
+                              sortKey === key ? 'text-slate-900' : 'text-slate-300'
+                            }`}
+                          />
+                        </span>
+                      </th>
+                    ))}
                   </tr>
-                ))}
-              </tbody>
-            </table>
-          </div>
+                </thead>
+                <tbody className="divide-y divide-slate-100 text-sm">
+                  {filteredAndSorted.map((row, idx) => (
+                    <tr
+                      key={row.angler.id}
+                      onClick={() => setSelectedAngler(row)}
+                      className="cursor-pointer hover:bg-amber-50/60 transition"
+                    >
+                      <td className="py-2.5 pl-3 pr-2 text-xs font-semibold text-slate-400">
+                        {idx + 1}
+                      </td>
+                      <td className="py-2.5 px-2 font-medium text-slate-900 whitespace-nowrap sticky left-0 bg-white">
+                        <div className="flex items-center gap-1.5">
+                          <span>{row.angler.name}</span>
+                          {row.angler.is_guest && (
+                            <span className="text-[10px] font-bold px-1.5 py-0.5 rounded bg-amber-100 text-amber-800">
+                              SUB
+                            </span>
+                          )}
+                        </div>
+                        {row.subbedForNames.length > 0 && (
+                          <div className="text-[11px] font-normal text-amber-700">
+                            Sub for {row.subbedForNames.join(', ')}
+                          </div>
+                        )}
+                      </td>
+                      <td className="py-2.5 px-2 text-right font-bold text-slate-950 tabular-nums whitespace-nowrap">
+                        {formatWeight(row.totalOz)}
+                      </td>
+                      <td className="py-2.5 px-2 text-right font-semibold text-slate-800 tabular-nums whitespace-nowrap">
+                        {Number.isInteger(row.totalSecPts)
+                          ? row.totalSecPts
+                          : row.totalSecPts.toFixed(1)}
+                      </td>
+                      <td className="py-2.5 px-2 text-right text-xs text-slate-600 tabular-nums whitespace-nowrap">
+                        {row.avgSecPts !== null ? row.avgSecPts.toFixed(2) : '—'}
+                      </td>
+                      <td className="py-2.5 px-2 text-right text-xs font-medium text-indigo-700 tabular-nums whitespace-nowrap">
+                        {row.avgPegRank !== null ? `#${row.avgPegRank.toFixed(1)}` : '—'}
+                      </td>
+                      <td className="py-2.5 px-2 text-right text-xs text-slate-600 tabular-nums whitespace-nowrap">
+                        {formatWeight(row.avgOz)}
+                      </td>
+                      <td className="py-2.5 px-2 text-right text-xs text-slate-600 tabular-nums whitespace-nowrap">
+                        {formatWeight(row.bestOz)}
+                      </td>
+                      <td className="py-2.5 px-2 text-right whitespace-nowrap">
+                        {row.sectionWins > 0 ? (
+                          <span className="inline-flex items-center text-xs font-bold px-1.5 py-0.5 rounded bg-emerald-100 text-emerald-800">
+                            {row.sectionWins}
+                          </span>
+                        ) : (
+                          <span className="text-xs text-slate-400">0</span>
+                        )}
+                      </td>
+                      <td className="py-2.5 pl-2 pr-3 text-right text-xs text-slate-500 tabular-nums">
+                        {row.matches}
+                      </td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
+          </>
         )}
       </div>
 

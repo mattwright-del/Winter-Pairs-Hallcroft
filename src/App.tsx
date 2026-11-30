@@ -1,51 +1,113 @@
 import { useEffect, useState } from 'react';
-import { Trophy, CheckCircle2, AlertCircle } from 'lucide-react';
+import { Route, Routes } from 'react-router-dom';
+import { AdminProvider, useAdmin } from './context/AdminContext';
+import { Layout } from './components/Layout';
 import { supabase } from './lib/supabase';
+import type { Season, SeasonFilter } from './types/database';
 
-export default function App() {
-  const [status, setStatus] = useState<'loading' | 'connected' | 'error'>('loading');
-  const [errorMessage, setErrorMessage] = useState<string>('');
+function PlaceholderView({ title, description }: { title: string; description: string }) {
+  const { isAdmin } = useAdmin();
+  return (
+    <div className="bg-white rounded-2xl border border-slate-200 p-6 shadow-sm space-y-2">
+      <div className="flex items-center justify-between gap-2">
+        <h2 className="text-lg font-bold text-slate-900">{title}</h2>
+        <span
+          className={`text-[11px] font-semibold px-2.5 py-0.5 rounded-full ${
+            isAdmin
+              ? 'bg-amber-100 text-amber-800'
+              : 'bg-slate-100 text-slate-600'
+          }`}
+        >
+          {isAdmin ? 'Admin Mode' : 'Spectator View'}
+        </span>
+      </div>
+      <p className="text-sm text-slate-500">{description}</p>
+    </div>
+  );
+}
+
+function AppContent() {
+  const [seasons, setSeasons] = useState<Season[]>([]);
+  const [selectedSeason, setSelectedSeason] = useState<SeasonFilter>('ALL');
 
   useEffect(() => {
-    async function checkConnection() {
-      const { error } = await supabase.from('seasons').select('id').limit(1);
-      if (error) {
-        setStatus('error');
-        setErrorMessage(error.message);
-      } else {
-        setStatus('connected');
+    async function loadSeasons() {
+      const { data } = await supabase
+        .from('seasons')
+        .select('*')
+        .order('created_at', { ascending: false });
+
+      if (data && data.length > 0) {
+        const typedSeasons = data as Season[];
+        setSeasons(typedSeasons);
+        const active = typedSeasons.find((s) => s.is_active) ?? typedSeasons[0];
+        setSelectedSeason(active.id);
       }
     }
-    void checkConnection();
+    void loadSeasons();
   }, []);
 
   return (
-    <div className="min-h-screen bg-slate-100 flex items-center justify-center p-4">
-      <div className="bg-white rounded-2xl shadow-sm border border-slate-200 p-6 max-w-md w-full text-center space-y-4">
-        <div className="w-12 h-12 rounded-xl bg-slate-900 text-amber-400 flex items-center justify-center mx-auto">
-          <Trophy className="w-6 h-6" />
-        </div>
-        <h1 className="text-xl font-bold text-slate-900">Hallcroft Winter Pairs</h1>
-        <p className="text-sm text-slate-500">League, Match & Peg Tracker</p>
+    <Layout
+      seasons={seasons}
+      selectedSeason={selectedSeason}
+      onSeasonChange={setSelectedSeason}
+    >
+      <Routes>
+        <Route
+          path="/"
+          element={
+            <PlaceholderView
+              title="Pairs League Table"
+              description="Combined pair weights across all 6 rounds, with Top 10 overall and Top 4 on-the-day payouts."
+            />
+          }
+        />
+        <Route
+          path="/rounds"
+          element={
+            <PlaceholderView
+              title="Match Rounds & Weigh-In Sheet"
+              description="6 rounds per winter. Enter pegs, 5-peg sections, substitutes, and weights for all 29 pairs."
+            />
+          }
+        />
+        <Route
+          path="/anglers"
+          element={
+            <PlaceholderView
+              title="Individual Angler Stats"
+              description="Individual weights, averages, section wins, DNWs, and tap-to-open match history."
+            />
+          }
+        />
+        <Route
+          path="/pegs"
+          element={
+            <PlaceholderView
+              title="Peg Form Guide"
+              description="Moat (30 pegs) plus Croft (10 pegs) and Bridge (20 pegs) form and match history."
+            />
+          }
+        />
+        <Route
+          path="/setup"
+          element={
+            <PlaceholderView
+              title="Season & Venue Setup"
+              description="Create seasons, generate Hallcroft pegs, and manage your 29 pairs."
+            />
+          }
+        />
+      </Routes>
+    </Layout>
+  );
+}
 
-        {status === 'loading' && (
-          <div className="text-sm text-slate-500 py-2">Testing Supabase connection...</div>
-        )}
-
-        {status === 'connected' && (
-          <div className="flex items-center justify-center gap-2 text-sm font-medium text-emerald-700 bg-emerald-50 border border-emerald-200 rounded-xl p-3">
-            <CheckCircle2 className="w-4 h-4 shrink-0" />
-            <span>Supabase Connected & Ready!</span>
-          </div>
-        )}
-
-        {status === 'error' && (
-          <div className="flex items-start gap-2 text-left text-sm text-red-700 bg-red-50 border border-red-200 rounded-xl p-3">
-            <AlertCircle className="w-4 h-4 shrink-0 mt-0.5" />
-            <span>Connection error: {errorMessage}</span>
-          </div>
-        )}
-      </div>
-    </div>
+export default function App() {
+  return (
+    <AdminProvider>
+      <AppContent />
+    </AdminProvider>
   );
 }

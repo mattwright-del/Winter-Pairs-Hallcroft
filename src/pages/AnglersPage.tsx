@@ -58,7 +58,9 @@ export function AnglersPage({ selectedSeason }: AnglersPageProps) {
 
       let query = supabase
         .from('match_results')
-        .select('*, angler:anglers(*), peg:pegs(*), match:matches(*)');
+        .select(
+          '*, angler:anglers(*), peg:pegs(*), match:matches(*), pair:pairs(*, angler_1:anglers!pairs_angler_1_id_fkey(*), angler_2:anglers!pairs_angler_2_id_fkey(*))'
+        );
 
       if (matchIds !== null) {
         query = query.in('match_id', matchIds);
@@ -77,7 +79,11 @@ export function AnglersPage({ selectedSeason }: AnglersPageProps) {
   const filteredAndSorted = useMemo(() => {
     const q = search.trim().toLowerCase();
     const filtered = q
-      ? anglerStats.filter((row) => row.angler.name.toLowerCase().includes(q))
+      ? anglerStats.filter(
+          (row) =>
+            row.angler.name.toLowerCase().includes(q) ||
+            row.subbedForNames.some((subName) => subName.toLowerCase().includes(q))
+        )
       : anglerStats;
 
     return [...filtered].sort((a, b) => {
@@ -188,6 +194,11 @@ export function AnglersPage({ selectedSeason }: AnglersPageProps) {
                           </span>
                         )}
                       </div>
+                      {row.subbedForNames.length > 0 && (
+                        <div className="text-[11px] font-normal text-amber-700">
+                          Sub for {row.subbedForNames.join(', ')}
+                        </div>
+                      )}
                     </td>
                     <td className="py-2.5 px-2 text-right font-bold text-slate-950 tabular-nums whitespace-nowrap">
                       {formatWeight(row.totalOz)}
@@ -248,6 +259,11 @@ export function AnglersPage({ selectedSeason }: AnglersPageProps) {
                   </span>
                 </div>
                 <h3 className="text-lg font-bold mt-0.5">{selectedAngler.angler.name}</h3>
+                {selectedAngler.subbedForNames.length > 0 && (
+                  <p className="text-xs text-amber-300 mt-0.5">
+                    Subbed for {selectedAngler.subbedForNames.join(', ')}
+                  </p>
+                )}
               </div>
               <button
                 type="button"
@@ -305,7 +321,7 @@ export function AnglersPage({ selectedSeason }: AnglersPageProps) {
                       <span className="text-xs text-slate-400">{res.match?.match_date}</span>
                       {res.is_substitute && (
                         <span className="text-[10px] font-bold px-1.5 py-0.5 rounded bg-amber-100 text-amber-800">
-                          SUB
+                          {res.subbedForName ? `SUB for ${res.subbedForName}` : 'SUB'}
                         </span>
                       )}
                     </div>

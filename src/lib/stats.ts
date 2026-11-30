@@ -1,10 +1,11 @@
-import type { Angler, MatchResult, Peg } from '../types/database';
+import type { Angler, MatchResult, Pair, Peg } from '../types/database';
 
 export interface EnrichedResult extends MatchResult {
   sectionRank: number | null;
   sectionSize: number;
   isSectionWin: boolean;
   pegRank: number | null;
+  subbedForName: string | null;
 }
 
 export interface PegStatRow {
@@ -31,6 +32,7 @@ export interface AnglerStatRow {
   avgPegRank: number | null;
   sectionWins: number;
   dnws: number;
+  subbedForNames: string[];
   results: EnrichedResult[];
 }
 
@@ -49,6 +51,33 @@ export function formatOrdinal(n: number | null): string {
     default:
       return `${n}th`;
   }
+}
+
+export function resolveSubbedForName(
+  result: MatchResult,
+  allResults: MatchResult[],
+  pairsById?: Map<string, Pair>
+): string | null {
+  if (!result.is_substitute) return null;
+  const pair = result.pair ?? (result.pair_id ? pairsById?.get(result.pair_id) : undefined);
+  if (!pair) return null;
+
+  const a1 = pair.angler_1;
+  const a2 = pair.angler_2;
+
+  if (a1 && a2) {
+    const pairMatchResults = allResults.filter(
+      (r) => r.match_id === result.match_id && r.pair_id === pair.id
+    );
+    const a1Fished = pairMatchResults.some((r) => r.angler_id === a1.id);
+    const a2Fished = pairMatchResults.some((r) => r.angler_id === a2.id);
+
+    if (a1Fished && !a2Fished) return a2.name;
+    if (a2Fished && !a1Fished) return a1.name;
+    if (!a1Fished && !a2Fished) return `${a1.name} / ${a2.name}`;
+  }
+
+  return pair.pair_name;
 }
 
 export function calculateStats(
@@ -124,6 +153,7 @@ export function calculateStats(
       sectionSize: secInfo?.size ?? 0,
       isSectionWin: secInfo?.isWin ?? false,
       pegRank: null,
+      subbedForName: resolveSubbedForName(r, rawResults),
     };
   });
 
@@ -234,6 +264,14 @@ export function calculateStats(
         ? drawnPegRanks.reduce((sum, v) => sum + v, 0) / drawnPegRanks.length
         : null;
 
+    const subbedForNames = Array.from(
+      new Set(
+        items
+          .map((r) => r.subbedForName)
+          .filter((v): v is string => Boolean(v))
+      )
+    );
+
     anglerStats.push({
       angler,
       matches: items.length,
@@ -245,6 +283,7 @@ export function calculateStats(
       avgPegRank,
       sectionWins,
       dnws,
+      subbedForNames,
       results: sortedItems,
     });
   }

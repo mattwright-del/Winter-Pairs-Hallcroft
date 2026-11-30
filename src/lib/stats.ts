@@ -157,7 +157,7 @@ export function calculateStats(
     };
   });
 
-  // 3. Calculate Peg Stats & Weight-Based Peg Rank
+  // 3. Calculate Peg Stats & Weight-Based Peg Rank (history sorted most recent -> oldest)
   const byPeg = new Map<string, EnrichedResult[]>();
   for (const r of enriched) {
     if (!r.peg_id) continue;
@@ -168,7 +168,9 @@ export function calculateStats(
 
   const pegStats: PegStatRow[] = pegs.map((peg) => {
     const items = [...(byPeg.get(peg.id) ?? [])].sort(
-      (a, b) => (b.is_dnw ? 0 : b.total_weight_oz) - (a.is_dnw ? 0 : a.total_weight_oz)
+      (a, b) =>
+        (b.match?.match_date ?? '').localeCompare(a.match?.match_date ?? '') ||
+        (b.match?.round_number ?? 0) - (a.match?.round_number ?? 0)
     );
     const totalOz = items.reduce((sum, r) => sum + (r.is_dnw ? 0 : r.total_weight_oz), 0);
     const bestOz = Math.max(0, ...items.map((r) => (r.is_dnw ? 0 : r.total_weight_oz)));

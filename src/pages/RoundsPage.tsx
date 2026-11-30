@@ -243,7 +243,150 @@ export function RoundsPage({ seasons, selectedSeason }: RoundsPageProps) {
         res: MatchResult | undefined;
       }[] = [
         { slotKey: `${pair.id}_1`, defaultAngler: a1, defaultId: pair.angler_1_id, res: finalRes1 },
-        { slotKey: `${pair.id}_2`, defaultAngler: a2, defaultId: pair.angler_2_id, res: finalRes2 }, ];  for (const slot of slots) { const r = slot.res; const isSub = Boolean(r && (r.is_substitute \vert{}\vert{} r.angler_id !== slot.defaultId)); draft[slot.slotKey] = { existingResultId: r?.id ?? null, pairId: pair.id, defaultAnglerId: slot.defaultId, defaultAnglerName: slot.defaultAngler?.name ?? 'Angler', isSubstitute: isSub, subName: isSub ? (r?.angler?.name ?? '') : '', pegId: r?.peg_id ?? '', sectionName: r?.section_name ?? '', lbs: r ? String(r.weight_lbs) : '', oz: r ? String(r.weight_oz) : '', isDnw: r?.is_dnw ?? false, }; } }  setEntryRows(draft); setFeedback(null); setIsEditing(true); }  function updateEntryRow(slotKey: string, patch: Partial<EntryRowState>) { setEntryRows((prev) => { const current = prev[slotKey]; if (!current) return prev; const next = { ...current, ...patch }; if (patch.pegId !== undefined) { const peg = pegMap.get(patch.pegId); next.sectionName = defaultSectionForPeg(peg); } return { ...prev, [slotKey]: next }; }); }  async function handleSaveEntries() { if (!selectedMatchId) return; setSaving(true); setFeedback(null);  const rowsList = Object.values(entryRows);  // 1. Ensure any substitute anglers exist in `anglers` const subNames = Array.from( new Set( rowsList .filter((r) => r.isSubstitute && r.subName.trim().length > 0) .map((r) => r.subName.trim()) ) );  const subNameToId = new Map<string, string>(); if (subNames.length > 0) { const { error: subUpsertErr } = await supabase .from('anglers') .upsert( subNames.map((name) => ({ name, is_guest: true })), { onConflict: 'name' } );  if (subUpsertErr) { setSaving(false); setFeedback({ type: 'error', text: subUpsertErr.message }); return; }  const { data: subRows, error: subFetchErr } = await supabase .from('anglers') .select('id, name') .in('name', subNames);  if (subFetchErr \vert{}\vert{} !subRows) { setSaving(false); setFeedback({ type: 'error', text: subFetchErr?.message ?? 'Failed loading subs' }); return; }  for (const s of subRows as { id: string; name: string }[]) { subNameToId.set(s.name, s.id); } }  // 2. Build payload for every row that has a peg, weight, or DNW entered const payload = rowsList .filter((r) => { const hasWeight = r.lbs.trim() !== '' \vert{}\vert{} r.oz.trim() !== ''; return r.pegId !== '' \vert{}\vert{} hasWeight \vert{}\vert{} r.isDnw; }) .map((r) => { const lbs = Math.max(0, parseInt(r.lbs \vert{}\vert{} '0', 10) \vert{}\vert{} 0); const oz = Math.max(0, Math.min(15, parseInt(r.oz \vert{}\vert{} '0', 10) \vert{}\vert{} 0)); const anglerId = r.isSubstitute && r.subName.trim() ? (subNameToId.get(r.subName.trim()) ?? r.defaultAnglerId) : r.defaultAnglerId;  return { match_id: selectedMatchId, pair_id: r.pairId, angler_id: anglerId, peg_id: r.pegId \vert{}\vert{} null, is_substitute: r.isSubstitute && r.subName.trim().length > 0, section_name: r.sectionName \vert{}\vert{} null, weight_lbs: r.isDnw ? 0 : lbs, weight_oz: r.isDnw ? 0 : oz, is_dnw: r.isDnw, }; });  // Replace results for this match cleanly so swapping an angler for a sub never leaves a duplicate row const { error: deleteErr } = await supabase .from('match_results') .delete() .eq('match_id', selectedMatchId);  if (deleteErr) { setSaving(false); setFeedback({ type: 'error', text: deleteErr.message }); return; }  if (payload.length > 0) { const { error: insertErr } = await supabase.from('match_results').insert(payload); if (insertErr) { setSaving(false); setFeedback({ type: 'error', text: insertErr.message }); return; } }  await supabase .from('matches') .update({ is_completed: payload.length > 0 }) .eq('id', selectedMatchId);  await loadMatchResults(selectedMatchId); setSaving(false); setIsEditing(false); setFeedback({ type: 'success', text: `Saved ${payload.length} angler weights.` });
+        { slotKey: `${pair.id}_2`, defaultAngler: a2, defaultId: pair.angler_2_id, res: finalRes2 },
+      ];
+
+      for (const slot of slots) {
+        const r = slot.res;
+        const isSub = Boolean(r && (r.is_substitute || r.angler_id !== slot.defaultId));
+        draft[slot.slotKey] = {
+          existingResultId: r?.id ?? null,
+          pairId: pair.id,
+          defaultAnglerId: slot.defaultId,
+          defaultAnglerName: slot.defaultAngler?.name ?? 'Angler',
+          isSubstitute: isSub,
+          subName: isSub ? (r?.angler?.name ?? '') : '',
+          pegId: r?.peg_id ?? '',
+          sectionName: r?.section_name ?? '',
+          lbs: r ? String(r.weight_lbs) : '',
+          oz: r ? String(r.weight_oz) : '',
+          isDnw: r?.is_dnw ?? false,
+        };
+      }
+    }
+
+    setEntryRows(draft);
+    setFeedback(null);
+    setIsEditing(true);
+  }
+
+  function updateEntryRow(slotKey: string, patch: Partial<EntryRowState>) {
+    setEntryRows((prev) => {
+      const current = prev[slotKey];
+      if (!current) return prev;
+      const next = { ...current, ...patch };
+      if (patch.pegId !== undefined) {
+        const peg = pegMap.get(patch.pegId);
+        next.sectionName = defaultSectionForPeg(peg);
+      }
+      return { ...prev, [slotKey]: next };
+    });
+  }
+
+  async function handleSaveEntries() {
+    if (!selectedMatchId) return;
+    setSaving(true);
+    setFeedback(null);
+
+    const rowsList = Object.values(entryRows);
+
+    // 1. Ensure any substitute anglers exist in `anglers`
+    const subNames = Array.from(
+      new Set(
+        rowsList
+          .filter((r) => r.isSubstitute && r.subName.trim().length > 0)
+          .map((r) => r.subName.trim())
+      )
+    );
+
+    const subNameToId = new Map<string, string>();
+    if (subNames.length > 0) {
+      const { error: subUpsertErr } = await supabase
+        .from('anglers')
+        .upsert(
+          subNames.map((name) => ({ name, is_guest: true })),
+          { onConflict: 'name' }
+        );
+
+      if (subUpsertErr) {
+        setSaving(false);
+        setFeedback({ type: 'error', text: subUpsertErr.message });
+        return;
+      }
+
+      const { data: subRows, error: subFetchErr } = await supabase
+        .from('anglers')
+        .select('id, name')
+        .in('name', subNames);
+
+      if (subFetchErr || !subRows) {
+        setSaving(false);
+        setFeedback({ type: 'error', text: subFetchErr?.message ?? 'Failed loading subs' });
+        return;
+      }
+
+      for (const s of subRows as { id: string; name: string }[]) {
+        subNameToId.set(s.name, s.id);
+      }
+    }
+
+    // 2. Build payload for every row that has a peg, weight, or DNW entered
+    const payload = rowsList
+      .filter((r) => {
+        const hasWeight = r.lbs.trim() !== '' || r.oz.trim() !== '';
+        return r.pegId !== '' || hasWeight || r.isDnw;
+      })
+      .map((r) => {
+        const lbs = Math.max(0, parseInt(r.lbs || '0', 10) || 0);
+        const oz = Math.max(0, Math.min(15, parseInt(r.oz || '0', 10) || 0));
+        const anglerId =
+          r.isSubstitute && r.subName.trim()
+            ? (subNameToId.get(r.subName.trim()) ?? r.defaultAnglerId)
+            : r.defaultAnglerId;
+
+        return {
+          match_id: selectedMatchId,
+          pair_id: r.pairId,
+          angler_id: anglerId,
+          peg_id: r.pegId || null,
+          is_substitute: r.isSubstitute && r.subName.trim().length > 0,
+          section_name: r.sectionName || null,
+          weight_lbs: r.isDnw ? 0 : lbs,
+          weight_oz: r.isDnw ? 0 : oz,
+          is_dnw: r.isDnw,
+        };
+      });
+
+    // Replace results for this match cleanly so swapping an angler for a sub never leaves a duplicate row
+    const { error: deleteErr } = await supabase
+      .from('match_results')
+      .delete()
+      .eq('match_id', selectedMatchId);
+
+    if (deleteErr) {
+      setSaving(false);
+      setFeedback({ type: 'error', text: deleteErr.message });
+      return;
+    }
+
+    if (payload.length > 0) {
+      const { error: insertErr } = await supabase.from('match_results').insert(payload);
+      if (insertErr) {
+        setSaving(false);
+        setFeedback({ type: 'error', text: insertErr.message });
+        return;
+      }
+    }
+
+    await supabase
+      .from('matches')
+      .update({ is_completed: payload.length > 0 })
+      .eq('id', selectedMatchId);
+
+    await loadMatchResults(selectedMatchId);
+    setSaving(false);
+    setIsEditing(false);
+    setFeedback({ type: 'success', text: `Saved ${payload.length} angler weights.` });
   }
 
   async function handleAddRound(e: FormEvent) {
@@ -310,7 +453,13 @@ export function RoundsPage({ seasons, selectedSeason }: RoundsPageProps) {
             key={m.id}
             type="button"
             onClick={() => setSelectedMatchId(m.id)}
-            className={`px-3.5 py-2 rounded-xl text-xs sm:text-sm font-semibold whitespace-nowrap border transition ${ m.id === selectedMatchId ? 'bg-slate-900 text-white border-slate-900 shadow-sm' : 'bg-white text-slate-700 border-slate-200 hover:bg-slate-50' }`} > {m.title ?? `Round ${m.round_number}`}
+            className={`px-3.5 py-2 rounded-xl text-xs sm:text-sm font-semibold whitespace-nowrap border transition ${
+              m.id === selectedMatchId
+                ? 'bg-slate-900 text-white border-slate-900 shadow-sm'
+                : 'bg-white text-slate-700 border-slate-200 hover:bg-slate-50'
+            }`}
+          >
+            {m.title ?? `Round ${m.round_number}`}
           </button>
         ))}
 
@@ -340,9 +489,160 @@ export function RoundsPage({ seasons, selectedSeason }: RoundsPageProps) {
           <div className="sticky top-14 z-20 bg-slate-900 text-white rounded-2xl p-3.5 shadow-md flex items-center justify-between gap-2">
             <div>
               <h2 className="font-bold text-sm sm:text-base">
-                Weigh-In Sheet — {selectedMatch.title ?? `Round ${selectedMatch.round_number}`} </h2> <p className="text-[11px] text-slate-300"> Enter peg &amp; weight for each angler ({pairs.length} pairs) </p> </div> <div className="flex items-center gap-2"> <button type="button" onClick={() => setIsEditing(false)} className="px-3 py-1.5 rounded-lg bg-slate-800 text-slate-200 text-xs font-semibold hover:bg-slate-700" > Cancel </button> <button type="button" disabled={saving} onClick={() => void handleSaveEntries()} className="inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-lg bg-amber-400 text-slate-950 text-xs font-bold hover:bg-amber-300 disabled:opacity-50" > <Save className="w-3.5 h-3.5" /> {saving ? 'Saving...' : 'Save All'} </button> </div> </div>  <div className="space-y-2.5"> {pairs.map((pair, idx) => { const r1 = entryRows[`${pair.id}_1`];
-              const r2 = entryRows[`${pair.id}_2`]; if (!r1 \vert{}\vert{} !r2) return null;  const pairOz = (r1.isDnw ? 0 : toTotalOz(Number(r1.lbs \vert{}\vert{} 0), Number(r1.oz \vert{}\vert{} 0))) + (r2.isDnw ? 0 : toTotalOz(Number(r2.lbs \vert{}\vert{} 0), Number(r2.oz \vert{}\vert{} 0)));  return ( <div key={pair.id} className="bg-white rounded-2xl border border-slate-200 p-3 shadow-sm space-y-2.5" > <div className="flex items-center justify-between border-b border-slate-100 pb-2"> <div className="text-xs sm:text-sm font-bold text-slate-900"> <span className="text-slate-400 mr-1.5">#{idx + 1}</span> {pair.pair_name} </div> <div className="text-xs font-bold text-emerald-700 tabular-nums"> {formatWeight(pairOz)} </div> </div>  {[ { key: `${pair.id}_1`, row: r1 },
-                    { key: `${pair.id}_2`, row: r2 }, ].map(({ key, row }) => ( <div key={key} className="grid grid-cols-1 sm:grid-cols-12 gap-2 items-center bg-slate-50 rounded-xl p-2" > {/* Angler Name + Sub Toggle */} <div className="sm:col-span-4 space-y-1"> <div className="flex items-center justify-between gap-2"> <span className="text-xs font-semibold text-slate-800 truncate"> {row.defaultAnglerName} </span> <label className="inline-flex items-center gap-1 text-[11px] text-slate-600 cursor-pointer"> <input type="checkbox" checked={row.isSubstitute} onChange={(e) => updateEntryRow(key, { isSubstitute: e.target.checked }) } /> Sub </label> </div> {row.isSubstitute && ( <input type="text" value={row.subName} onChange={(e) => updateEntryRow(key, { subName: e.target.value })} placeholder="Substitute name..." className="w-full px-2 py-1 text-xs bg-white border border-amber-300 rounded-lg" /> )} </div>  {/* Peg Dropdown */} <div className="sm:col-span-4"> <select value={row.pegId} onChange={(e) => updateEntryRow(key, { pegId: e.target.value })} className="w-full px-2 py-1.5 text-xs bg-white border border-slate-300 rounded-lg" > <option value="">Select peg...</option> {(['Moat (Outer)', 'Bridge (Outer)', 'Croft'] as const).map((lake) => ( <optgroup key={lake} label={lake}> {pegs .filter((p) => p.lake === lake) .map((p) => ( <option key={p.id} value={p.id}> {p.lake} — Peg {p.peg_number} </option> ))} </optgroup> ))} </select> </div>  {/* Weight lbs / oz / DNW */} <div className="sm:col-span-4 flex items-center gap-1.5"> <input type="number" min={0} disabled={row.isDnw} value={row.lbs} onChange={(e) => updateEntryRow(key, { lbs: e.target.value })} placeholder="lb" className="w-16 px-2 py-1.5 text-xs text-center bg-white border border-slate-300 rounded-lg disabled:bg-slate-200" /> <input type="number" min={0} max={15} disabled={row.isDnw} value={row.oz} onChange={(e) => updateEntryRow(key, { oz: e.target.value })} placeholder="oz" className="w-14 px-2 py-1.5 text-xs text-center bg-white border border-slate-300 rounded-lg disabled:bg-slate-200" /> <label className="inline-flex items-center gap-1 text-[11px] font-medium text-slate-600 ml-1 cursor-pointer"> <input type="checkbox" checked={row.isDnw} onChange={(e) => updateEntryRow(key, { isDnw: e.target.checked })} /> DNW </label> </div> </div> ))} </div> ); })} </div> </div> ) : ( /* SPECTATOR / READ-ONLY ROUND VIEW */ <div className="space-y-4"> {/* Round Header Card */} <div className="bg-white rounded-2xl border border-slate-200 p-4 shadow-sm flex flex-wrap items-center justify-between gap-3"> <div> <h2 className="text-base sm:text-lg font-bold text-slate-900"> {selectedMatch.title ?? `Round ${selectedMatch.round_number}`}
+                Weigh-In Sheet — {selectedMatch.title ?? `Round ${selectedMatch.round_number}`}
+              </h2>
+              <p className="text-[11px] text-slate-300">
+                Enter peg &amp; weight for each angler ({pairs.length} pairs)
+              </p>
+            </div>
+            <div className="flex items-center gap-2">
+              <button
+                type="button"
+                onClick={() => setIsEditing(false)}
+                className="px-3 py-1.5 rounded-lg bg-slate-800 text-slate-200 text-xs font-semibold hover:bg-slate-700"
+              >
+                Cancel
+              </button>
+              <button
+                type="button"
+                disabled={saving}
+                onClick={() => void handleSaveEntries()}
+                className="inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-lg bg-amber-400 text-slate-950 text-xs font-bold hover:bg-amber-300 disabled:opacity-50"
+              >
+                <Save className="w-3.5 h-3.5" />
+                {saving ? 'Saving...' : 'Save All'}
+              </button>
+            </div>
+          </div>
+
+          <div className="space-y-2.5">
+            {pairs.map((pair, idx) => {
+              const r1 = entryRows[`${pair.id}_1`];
+              const r2 = entryRows[`${pair.id}_2`];
+              if (!r1 || !r2) return null;
+
+              const pairOz =
+                (r1.isDnw ? 0 : toTotalOz(Number(r1.lbs || 0), Number(r1.oz || 0))) +
+                (r2.isDnw ? 0 : toTotalOz(Number(r2.lbs || 0), Number(r2.oz || 0)));
+
+              return (
+                <div
+                  key={pair.id}
+                  className="bg-white rounded-2xl border border-slate-200 p-3 shadow-sm space-y-2.5"
+                >
+                  <div className="flex items-center justify-between border-b border-slate-100 pb-2">
+                    <div className="text-xs sm:text-sm font-bold text-slate-900">
+                      <span className="text-slate-400 mr-1.5">#{idx + 1}</span>
+                      {pair.pair_name}
+                    </div>
+                    <div className="text-xs font-bold text-emerald-700 tabular-nums">
+                      {formatWeight(pairOz)}
+                    </div>
+                  </div>
+
+                  {[
+                    { key: `${pair.id}_1`, row: r1 },
+                    { key: `${pair.id}_2`, row: r2 },
+                  ].map(({ key, row }) => (
+                    <div
+                      key={key}
+                      className="grid grid-cols-1 sm:grid-cols-12 gap-2 items-center bg-slate-50 rounded-xl p-2"
+                    >
+                      {/* Angler Name + Sub Toggle */}
+                      <div className="sm:col-span-4 space-y-1">
+                        <div className="flex items-center justify-between gap-2">
+                          <span className="text-xs font-semibold text-slate-800 truncate">
+                            {row.defaultAnglerName}
+                          </span>
+                          <label className="inline-flex items-center gap-1 text-[11px] text-slate-600 cursor-pointer">
+                            <input
+                              type="checkbox"
+                              checked={row.isSubstitute}
+                              onChange={(e) =>
+                                updateEntryRow(key, { isSubstitute: e.target.checked })
+                              }
+                            />
+                            Sub
+                          </label>
+                        </div>
+                        {row.isSubstitute && (
+                          <input
+                            type="text"
+                            value={row.subName}
+                            onChange={(e) => updateEntryRow(key, { subName: e.target.value })}
+                            placeholder="Substitute name..."
+                            className="w-full px-2 py-1 text-xs bg-white border border-amber-300 rounded-lg"
+                          />
+                        )}
+                      </div>
+
+                      {/* Peg Dropdown */}
+                      <div className="sm:col-span-4">
+                        <select
+                          value={row.pegId}
+                          onChange={(e) => updateEntryRow(key, { pegId: e.target.value })}
+                          className="w-full px-2 py-1.5 text-xs bg-white border border-slate-300 rounded-lg"
+                        >
+                          <option value="">Select peg...</option>
+                          {(['Moat (Outer)', 'Bridge (Outer)', 'Croft'] as const).map((lake) => (
+                            <optgroup key={lake} label={lake}>
+                              {pegs
+                                .filter((p) => p.lake === lake)
+                                .map((p) => (
+                                  <option key={p.id} value={p.id}>
+                                    {p.lake} — Peg {p.peg_number}
+                                  </option>
+                                ))}
+                            </optgroup>
+                          ))}
+                        </select>
+                      </div>
+
+                      {/* Weight lbs / oz / DNW */}
+                      <div className="sm:col-span-4 flex items-center gap-1.5">
+                        <input
+                          type="number"
+                          min={0}
+                          disabled={row.isDnw}
+                          value={row.lbs}
+                          onChange={(e) => updateEntryRow(key, { lbs: e.target.value })}
+                          placeholder="lb"
+                          className="w-16 px-2 py-1.5 text-xs text-center bg-white border border-slate-300 rounded-lg disabled:bg-slate-200"
+                        />
+                        <input
+                          type="number"
+                          min={0}
+                          max={15}
+                          disabled={row.isDnw}
+                          value={row.oz}
+                          onChange={(e) => updateEntryRow(key, { oz: e.target.value })}
+                          placeholder="oz"
+                          className="w-14 px-2 py-1.5 text-xs text-center bg-white border border-slate-300 rounded-lg disabled:bg-slate-200"
+                        />
+                        <label className="inline-flex items-center gap-1 text-[11px] font-medium text-slate-600 ml-1 cursor-pointer">
+                          <input
+                            type="checkbox"
+                            checked={row.isDnw}
+                            onChange={(e) => updateEntryRow(key, { isDnw: e.target.checked })}
+                          />
+                          DNW
+                        </label>
+                      </div>
+                    </div>
+                  ))}
+                </div>
+              );
+            })}
+          </div>
+        </div>
+      ) : (
+        /* SPECTATOR / READ-ONLY ROUND VIEW */
+        <div className="space-y-4">
+          {/* Round Header Card */}
+          <div className="bg-white rounded-2xl border border-slate-200 p-4 shadow-sm flex flex-wrap items-center justify-between gap-3">
+            <div>
+              <h2 className="text-base sm:text-lg font-bold text-slate-900">
+                {selectedMatch.title ?? `Round ${selectedMatch.round_number}`}
               </h2>
               <p className="text-xs text-slate-500">
                 {selectedMatch.match_date} • {results.length} anglers weighed in
@@ -410,7 +710,33 @@ export function RoundsPage({ seasons, selectedSeason }: RoundsPageProps) {
                         >
                           <td className="py-2.5 pl-3 pr-2 whitespace-nowrap">
                             <span
-                              className={`inline-flex items-center justify-center w-6 h-6 rounded-full text-xs font-bold ${ row.rank === 1 ? 'bg-amber-400 text-slate-950' : isPaidOnDay ? 'bg-emerald-100 text-emerald-800' : 'text-slate-500' }`} > {row.rank} </span> </td> <td className="py-2.5 px-2 font-medium text-slate-900 whitespace-nowrap"> <div className="flex items-center gap-1.5"> <span>{row.pair.pair_name}</span> {isPaidOnDay && ( <Trophy className="w-3.5 h-3.5 text-amber-500 shrink-0" /> )} </div> </td> <td className="py-2.5 px-2 text-xs text-slate-500 whitespace-nowrap"> {row.results.length > 0 ? row.results .map( (r) => `${r.angler?.name ?? 'Angler'}${ r.is_substitute ? ' (SUB)' : '' }: ${formatWeight(r.total_weight_oz, r.is_dnw)}`
+                              className={`inline-flex items-center justify-center w-6 h-6 rounded-full text-xs font-bold ${
+                                row.rank === 1
+                                  ? 'bg-amber-400 text-slate-950'
+                                  : isPaidOnDay
+                                    ? 'bg-emerald-100 text-emerald-800'
+                                    : 'text-slate-500'
+                              }`}
+                            >
+                              {row.rank}
+                            </span>
+                          </td>
+                          <td className="py-2.5 px-2 font-medium text-slate-900 whitespace-nowrap">
+                            <div className="flex items-center gap-1.5">
+                              <span>{row.pair.pair_name}</span>
+                              {isPaidOnDay && (
+                                <Trophy className="w-3.5 h-3.5 text-amber-500 shrink-0" />
+                              )}
+                            </div>
+                          </td>
+                          <td className="py-2.5 px-2 text-xs text-slate-500 whitespace-nowrap">
+                            {row.results.length > 0
+                              ? row.results
+                                  .map(
+                                    (r) =>
+                                      `${r.angler?.name ?? 'Angler'}${
+                                        r.is_substitute ? ' (SUB)' : ''
+                                      }: ${formatWeight(r.total_weight_oz, r.is_dnw)}`
                                   )
                                   .join(' + ')
                               : '—'}

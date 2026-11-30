@@ -11,10 +11,10 @@ interface PegsPageProps {
 
 type SortKey =
   | 'sort_order'
-  | 'avgSectionPos'
   | 'totalOz'
   | 'avgOz'
   | 'bestOz'
+  | 'avgSectionPos'
   | 'sectionWins'
   | 'timesFished';
 
@@ -25,8 +25,8 @@ export function PegsPage({ selectedSeason }: PegsPageProps) {
   const [results, setResults] = useState<MatchResult[]>([]);
   const [loading, setLoading] = useState(true);
   const [lakeFilter, setLakeFilter] = useState<string>('ALL');
-  const [sortKey, setSortKey] = useState<SortKey>('avgSectionPos');
-  const [sortAsc, setSortAsc] = useState(true);
+  const [sortKey, setSortKey] = useState<SortKey>('avgOz');
+  const [sortAsc, setSortAsc] = useState(false);
   const [selectedPeg, setSelectedPeg] = useState<PegStatRow | null>(null);
 
   useEffect(() => {
@@ -97,11 +97,20 @@ export function PegsPage({ selectedSeason }: PegsPageProps) {
         const diff = a.peg.lake.localeCompare(b.peg.lake) || a.peg.sort_order - b.peg.sort_order;
         return sortAsc ? diff : -diff;
       }
-      const valA = a[sortKey] ?? (sortAsc ? 9999 : -1);
-      const valB = b[sortKey] ?? (sortAsc ? 9999 : -1);
+
+      const valA =
+        sortKey === 'avgOz'
+          ? a.exactAvgOz
+          : (a[sortKey] ?? (sortAsc ? 9999 : -1));
+      const valB =
+        sortKey === 'avgOz'
+          ? b.exactAvgOz
+          : (b[sortKey] ?? (sortAsc ? 9999 : -1));
+
       const diff = valA - valB;
       if (Math.abs(diff) > 0.0001) return sortAsc ? diff : -diff;
-      return b.avgOz - a.avgOz || a.peg.sort_order - b.peg.sort_order;
+      if (b.totalOz !== a.totalOz) return b.totalOz - a.totalOz;
+      return (a.avgSectionPos ?? 999) - (b.avgSectionPos ?? 999) || a.peg.sort_order - b.peg.sort_order;
     });
   }, [visiblePegStats, activeLakeFilter, sortKey, sortAsc]);
 
@@ -162,7 +171,7 @@ export function PegsPage({ selectedSeason }: PegsPageProps) {
             Hallcroft Peg Rankings &amp; Form Guide
           </h2>
           <p className="text-[11px] text-slate-500">
-            Tap any column header to re-rank • Tap any peg for full history
+            Ranked by weight • Tap any column header to re-rank • Tap a peg for full history
           </p>
         </div>
 
@@ -186,10 +195,10 @@ export function PegsPage({ selectedSeason }: PegsPageProps) {
                 </th>
                 {(
                   [
-                    ['avgSectionPos', 'Avg Sec'],
                     ['totalOz', 'Total Wt'],
                     ['avgOz', 'Avg Wt'],
                     ['bestOz', 'Best'],
+                    ['avgSectionPos', 'Avg Sec'],
                     ['sectionWins', 'Sec W'],
                     ['timesFished', 'Fished'],
                   ] as [SortKey, string][]
@@ -245,17 +254,17 @@ export function PegsPage({ selectedSeason }: PegsPageProps) {
                       </div>
                       <div className="text-[11px] text-slate-500">{row.peg.lake}</div>
                     </td>
-                    <td className="py-2.5 px-2 text-right font-semibold text-indigo-700 tabular-nums whitespace-nowrap">
-                      {row.avgSectionPos !== null ? row.avgSectionPos.toFixed(2) : '—'}
-                    </td>
                     <td className="py-2.5 px-2 text-right font-bold text-slate-950 tabular-nums whitespace-nowrap">
                       {row.timesFished > 0 ? formatWeight(row.totalOz) : '—'}
                     </td>
-                    <td className="py-2.5 px-2 text-right text-xs font-medium text-slate-700 tabular-nums whitespace-nowrap">
+                    <td className="py-2.5 px-2 text-right font-semibold text-slate-800 tabular-nums whitespace-nowrap">
                       {row.timesFished > 0 ? formatWeight(row.avgOz) : '—'}
                     </td>
                     <td className="py-2.5 px-2 text-right text-xs text-slate-600 tabular-nums whitespace-nowrap">
                       {row.timesFished > 0 ? formatWeight(row.bestOz) : '—'}
+                    </td>
+                    <td className="py-2.5 px-2 text-right text-xs font-medium text-indigo-700 tabular-nums whitespace-nowrap">
+                      {row.avgSectionPos !== null ? row.avgSectionPos.toFixed(2) : '—'}
                     </td>
                     <td className="py-2.5 px-2 text-right whitespace-nowrap">
                       {row.sectionWins > 0 ? (
@@ -299,20 +308,20 @@ export function PegsPage({ selectedSeason }: PegsPageProps) {
                   <h3 className="text-lg font-bold">Peg {selectedPeg.peg.peg_number}</h3>
                   {selectedPeg.pegRank !== null && (
                     <span className="text-xs font-bold px-2 py-0.5 rounded-full bg-amber-400 text-slate-950">
-                      Sec Rank #{selectedPeg.pegRank}
+                      Peg Rank #{selectedPeg.pegRank}
                     </span>
                   )}
                 </div>
                 <p className="text-xs text-slate-300 mt-1">
-                  Avg Sec:{' '}
+                  Total: <strong className="text-white">{formatWeight(selectedPeg.totalOz)}</strong>{' '}
+                  • Avg: <strong className="text-white">{formatWeight(selectedPeg.avgOz)}</strong>{' '}
+                  • Best: <strong className="text-white">{formatWeight(selectedPeg.bestOz)}</strong>{' '}
+                  • Avg Sec:{' '}
                   <strong className="text-white">
                     {selectedPeg.avgSectionPos !== null
                       ? selectedPeg.avgSectionPos.toFixed(2)
                       : '—'}
-                  </strong>{' '}
-                  • Total: <strong className="text-white">{formatWeight(selectedPeg.totalOz)}</strong>{' '}
-                  • Avg: <strong className="text-white">{formatWeight(selectedPeg.avgOz)}</strong>{' '}
-                  • Best: <strong className="text-white">{formatWeight(selectedPeg.bestOz)}</strong>
+                  </strong>
                 </p>
               </div>
               <button

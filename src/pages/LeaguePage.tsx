@@ -177,9 +177,9 @@ export function LeaguePage({ seasons, selectedSeason }: LeaguePageProps) {
         </div>
       </div>
 
-      {/* League Table */}
+      {/* Standings Container */}
       <div className="bg-white rounded-2xl border border-slate-200 shadow-sm overflow-hidden">
-        <div className="px-4 py-3 border-b border-slate-100 flex items-center justify-between">
+        <div className="px-4 py-3 border-b border-slate-100 flex items-center justify-between gap-2">
           <div>
             <h2 className="font-bold text-slate-900 text-sm sm:text-base">
               Overall Pairs Standings
@@ -188,12 +188,87 @@ export function LeaguePage({ seasons, selectedSeason }: LeaguePageProps) {
               Tap any pair to view round-by-round pegs &amp; weights
             </p>
           </div>
-          <span className="text-[11px] font-semibold px-2 py-0.5 rounded-full bg-emerald-50 text-emerald-700 border border-emerald-200">
+          <span className="text-[11px] font-semibold px-2 py-0.5 rounded-full bg-emerald-50 text-emerald-700 border border-emerald-200 shrink-0">
             Top 10 Paid
           </span>
         </div>
 
-        <div className="overflow-x-auto">
+        {/* Mobile Card List (Zero Horizontal Scroll) */}
+        <div className="sm:hidden divide-y divide-slate-100">
+          {standings.map((row) => {
+            const isPaid = row.rank <= 10;
+            const isPodium = row.rank <= 3;
+
+            return (
+              <button
+                key={row.pair.id}
+                type="button"
+                onClick={() => setSelectedPair(row)}
+                className={`w-full text-left px-3.5 py-3 transition hover:bg-amber-50/60 active:bg-amber-50 space-y-2 ${
+                  isPaid ? 'bg-emerald-50/25' : 'bg-white'
+                }`}
+              >
+                {/* Top Row: Rank, Pair Name & Total Weight */}
+                <div className="flex items-center justify-between gap-2.5">
+                  <div className="flex items-center gap-2.5 min-w-0">
+                    <span
+                      className={`inline-flex items-center justify-center w-6 h-6 rounded-full text-xs font-bold shrink-0 ${
+                        row.rank === 1
+                          ? 'bg-amber-400 text-slate-950'
+                          : row.rank === 2
+                            ? 'bg-slate-300 text-slate-900'
+                            : row.rank === 3
+                              ? 'bg-amber-700 text-white'
+                              : isPaid
+                                ? 'bg-emerald-100 text-emerald-800'
+                                : 'bg-slate-100 text-slate-600'
+                      }`}
+                    >
+                      {row.rank}
+                    </span>
+                    <div className="min-w-0 flex items-center gap-1.5">
+                      <span className="font-bold text-sm text-slate-900 truncate">
+                        {row.pair.pair_name}
+                      </span>
+                      {isPodium && <Award className="w-3.5 h-3.5 text-amber-500 shrink-0" />}
+                    </div>
+                  </div>
+
+                  <div className="text-right shrink-0">
+                    <div className="text-sm font-extrabold text-slate-950 tabular-nums">
+                      {formatWeight(row.totalOz)}
+                    </div>
+                    <div className="text-[10px] text-slate-400 font-medium tabular-nums">
+                      {row.roundsFished} {row.roundsFished === 1 ? 'rd' : 'rds'}
+                    </div>
+                  </div>
+                </div>
+
+                {/* Round-by-Round Mini Grid */}
+                {matches.length > 0 && (
+                  <div className="grid grid-cols-3 gap-1.5 bg-slate-50/90 rounded-xl p-2 border border-slate-100 text-center">
+                    {matches.map((m) => {
+                      const rd = row.roundTotals[m.id];
+                      return (
+                        <div key={m.id}>
+                          <div className="text-[10px] uppercase tracking-wide text-slate-400 font-semibold">
+                            R{m.round_number}
+                          </div>
+                          <div className="text-xs font-semibold text-slate-700 tabular-nums">
+                            {rd ? formatWeight(rd.totalOz) : '—'}
+                          </div>
+                        </div>
+                      );
+                    })}
+                  </div>
+                )}
+              </button>
+            );
+          })}
+        </div>
+
+        {/* Desktop Full Table */}
+        <div className="hidden sm:block overflow-x-auto">
           <table className="w-full text-left border-collapse">
             <thead>
               <tr className="bg-slate-50 border-b border-slate-200 text-[11px] uppercase tracking-wider text-slate-500">

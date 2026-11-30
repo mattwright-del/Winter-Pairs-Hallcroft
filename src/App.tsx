@@ -1,7 +1,8 @@
-import { useEffect, useState } from 'react';
+import { useCallback, useEffect, useState } from 'react';
 import { Route, Routes } from 'react-router-dom';
 import { AdminProvider, useAdmin } from './context/AdminContext';
 import { Layout } from './components/Layout';
+import { LeaguePage } from './pages/LeaguePage';
 import { supabase } from './lib/supabase';
 import type { Season, SeasonFilter } from './types/database';
 
@@ -30,22 +31,32 @@ function AppContent() {
   const [seasons, setSeasons] = useState<Season[]>([]);
   const [selectedSeason, setSelectedSeason] = useState<SeasonFilter>('ALL');
 
-  useEffect(() => {
-    async function loadSeasons() {
-      const { data } = await supabase
-        .from('seasons')
-        .select('*')
-        .order('created_at', { ascending: false });
+  const loadSeasons = useCallback(async (selectId?: string) => {
+    const { data } = await supabase
+      .from('seasons')
+      .select('*')
+      .order('created_at', { ascending: false });
 
-      if (data && data.length > 0) {
-        const typedSeasons = data as Season[];
-        setSeasons(typedSeasons);
-        const active = typedSeasons.find((s) => s.is_active) ?? typedSeasons[0];
-        setSelectedSeason(active.id);
+    if (data && data.length > 0) {
+      const typedSeasons = data as Season[];
+      setSeasons(typedSeasons);
+      if (selectId) {
+        setSelectedSeason(selectId);
+      } else {
+        setSelectedSeason((prev) => {
+          if (prev !== 'ALL' && typedSeasons.some((s) => s.id === prev)) {
+            return prev;
+          }
+          const active = typedSeasons.find((s) => s.is_active) ?? typedSeasons[0];
+          return active.id;
+        });
       }
     }
-    void loadSeasons();
   }, []);
+
+  useEffect(() => {
+    void loadSeasons();
+  }, [loadSeasons]);
 
   return (
     <Layout
@@ -57,9 +68,9 @@ function AppContent() {
         <Route
           path="/"
           element={
-            <PlaceholderView
-              title="Pairs League Table"
-              description="Combined pair weights across all 6 rounds, with Top 10 overall and Top 4 on-the-day payouts."
+            <LeaguePage
+              seasons={seasons}
+              selectedSeason={selectedSeason}
             />
           }
         />
@@ -86,7 +97,7 @@ function AppContent() {
           element={
             <PlaceholderView
               title="Peg Form Guide"
-              description="Moat (30 pegs) plus Croft (10 pegs) and Bridge (20 pegs) form and match history."
+              description="Moat (Outer), Bridge (Outer), and Croft form and match history."
             />
           }
         />

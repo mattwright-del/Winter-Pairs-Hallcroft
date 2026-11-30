@@ -4,6 +4,8 @@ import { AdminProvider, useAdmin } from './context/AdminContext';
 import { Layout } from './components/Layout';
 import { LeaguePage } from './pages/LeaguePage';
 import { RoundsPage } from './pages/RoundsPage';
+import { AnglersPage } from './pages/AnglersPage';
+import { PegsPage } from './pages/PegsPage';
 import { supabase } from './lib/supabase';
 import type { Season, SeasonFilter } from './types/database';
 
@@ -86,21 +88,11 @@ function AppContent() {
         />
         <Route
           path="/anglers"
-          element={
-            <PlaceholderView
-              title="Individual Angler Stats"
-              description="Individual weights, averages, section wins, DNWs, and tap-to-open match history."
-            />
-          }
+          element={<AnglersPage selectedSeason={selectedSeason} />}
         />
         <Route
           path="/pegs"
-          element={
-            <PlaceholderView
-              title="Peg Form Guide"
-              description="Moat (Outer), Bridge (Outer), and Croft form and match history."
-            />
-          }
+          element={<PegsPage selectedSeason={selectedSeason} />}
         />
         <Route
           path="/setup"

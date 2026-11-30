@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useState } from 'react';
-import { Route, Routes } from 'react-router-dom';
+import { Navigate, Route, Routes, useLocation, useNavigate } from 'react-router-dom';
 import { AdminProvider, useAdmin } from './context/AdminContext';
 import { Layout } from './components/Layout';
 import { LeaguePage } from './pages/LeaguePage';
@@ -33,6 +33,9 @@ function PlaceholderView({ title, description }: { title: string; description: s
 function AppContent() {
   const [seasons, setSeasons] = useState<Season[]>([]);
   const [selectedSeason, setSelectedSeason] = useState<SeasonFilter>('ALL');
+  const [loadingSeasons, setLoadingSeasons] = useState(true);
+  const location = useLocation();
+  const navigate = useNavigate();
 
   const loadSeasons = useCallback(async (selectId?: string) => {
     const { data } = await supabase
@@ -55,35 +58,59 @@ function AppContent() {
         });
       }
     }
+    setLoadingSeasons(false);
   }, []);
 
   useEffect(() => {
     void loadSeasons();
   }, [loadSeasons]);
 
+  const handleSeasonChange = useCallback(
+    (nextSeason: SeasonFilter) => {
+      setSelectedSeason(nextSeason);
+      if (
+        nextSeason === 'ALL' &&
+        (location.pathname === '/' || location.pathname === '/rounds')
+      ) {
+        navigate('/anglers', { replace: true });
+      }
+    },
+    [location.pathname, navigate]
+  );
+
+  const isAllTime = !loadingSeasons && seasons.length > 0 && selectedSeason === 'ALL';
+
   return (
     <Layout
       seasons={seasons}
       selectedSeason={selectedSeason}
-      onSeasonChange={setSelectedSeason}
+      onSeasonChange={handleSeasonChange}
     >
       <Routes>
         <Route
           path="/"
           element={
-            <LeaguePage
-              seasons={seasons}
-              selectedSeason={selectedSeason}
-            />
+            isAllTime ? (
+              <Navigate to="/anglers" replace />
+            ) : (
+              <LeaguePage
+                seasons={seasons}
+                selectedSeason={selectedSeason}
+              />
+            )
           }
         />
         <Route
           path="/rounds"
           element={
-            <RoundsPage
-              seasons={seasons}
-              selectedSeason={selectedSeason}
-            />
+            isAllTime ? (
+              <Navigate to="/anglers" replace />
+            ) : (
+              <RoundsPage
+                seasons={seasons}
+                selectedSeason={selectedSeason}
+              />
+            )
           }
         />
         <Route

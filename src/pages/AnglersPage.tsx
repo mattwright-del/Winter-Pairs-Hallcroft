@@ -20,24 +20,24 @@ interface AnglersPageProps {
 
 type SortKey =
   | 'totalOz'
-  | 'totalSecPts'
-  | 'avgSecPts'
-  | 'avgPegRank'
   | 'avgOz'
   | 'bestOz'
+  | 'totalSecPts'
+  | 'avgSecPts'
   | 'sectionWins'
+  | 'avgPegRank'
   | 'matches';
 
 const LOWEST_FIRST_KEYS: SortKey[] = ['totalSecPts', 'avgSecPts', 'avgPegRank'];
 
 const SORT_OPTIONS: { key: SortKey; tableLabel: string; pillLabel: string }[] = [
   { key: 'totalOz', tableLabel: 'Total Wt', pillLabel: 'Total Wt' },
+  { key: 'avgOz', tableLabel: 'Avg Wt', pillLabel: 'Avg Wt' },
+  { key: 'bestOz', tableLabel: 'Best Wt', pillLabel: 'Best Wt' },
   { key: 'totalSecPts', tableLabel: 'Sec Pts', pillLabel: 'Sec Pts' },
   { key: 'avgSecPts', tableLabel: 'Avg Sec', pillLabel: 'Avg Sec' },
-  { key: 'avgPegRank', tableLabel: 'Avg Peg', pillLabel: 'Avg Peg' },
-  { key: 'avgOz', tableLabel: 'Avg Wt', pillLabel: 'Avg Wt' },
-  { key: 'bestOz', tableLabel: 'Best', pillLabel: 'Best Wt' },
-  { key: 'sectionWins', tableLabel: 'Sec W', pillLabel: 'Sec Wins' },
+  { key: 'sectionWins', tableLabel: 'Sec Wins', pillLabel: 'Sec Wins' },
+  { key: 'avgPegRank', tableLabel: 'Avg Peg Rank', pillLabel: 'Avg Peg Rank' },
   { key: 'matches', tableLabel: 'Rds', pillLabel: 'Rounds' },
 ];
 
@@ -221,7 +221,7 @@ export function AnglersPage({ selectedSeason }: AnglersPageProps) {
               )
             </h2>
             <p className="text-[11px] text-slate-500 hidden sm:block">
-              Tap any column to sort (Weight, Sec Pts, Avg Peg Rank) • Tap an angler for full history
+              Tap any column to sort (Total/Avg Weight, Sec Pts, Avg Peg Rank) • Tap an angler for full history
             </p>
             <p className="text-[11px] text-slate-500 sm:hidden">
               Sort by stat below • Tap any angler for full history
@@ -297,7 +297,7 @@ export function AnglersPage({ selectedSeason }: AnglersPageProps) {
                     key={row.angler.id}
                     type="button"
                     onClick={() => setSelectedAngler(row)}
-                    className="w-full text-left px-3.5 py-3 hover:bg-amber-50/60 active:bg-amber-50 transition space-y-2.5"
+                    className="w-full text-left px-3 py-3 hover:bg-amber-50/60 active:bg-amber-50 transition space-y-2.5"
                   >
                     {/* Top Row: Rank & Full Angler Name */}
                     <div className="flex items-start gap-2.5">
@@ -325,33 +325,9 @@ export function AnglersPage({ selectedSeason }: AnglersPageProps) {
 
                     {/* Bottom Split: 3x2 Stat Grid (Left) + Total Box (Right) */}
                     <div className="flex items-stretch gap-2">
-                      <div className="flex-1 bg-slate-50/90 rounded-xl p-2 border border-slate-200/80 grid grid-cols-3 gap-x-1 gap-y-2 text-center">
+                      <div className="flex-1 bg-slate-50/90 rounded-xl px-1.5 py-2 border border-slate-200/80 grid grid-cols-[1fr_1fr_1.3fr] gap-x-1 gap-y-2 text-center">
                         <div>
-                          <div className="text-[10px] uppercase tracking-wide text-slate-400 font-semibold">
-                            Sec Pts
-                          </div>
-                          <div className="text-[11px] font-bold text-slate-800 tabular-nums whitespace-nowrap">
-                            {formattedSecPts}
-                          </div>
-                        </div>
-                        <div>
-                          <div className="text-[10px] uppercase tracking-wide text-slate-400 font-semibold">
-                            Avg Sec
-                          </div>
-                          <div className="text-[11px] font-semibold text-slate-700 tabular-nums whitespace-nowrap">
-                            {row.avgSecPts !== null ? row.avgSecPts.toFixed(2) : '—'}
-                          </div>
-                        </div>
-                        <div>
-                          <div className="text-[10px] uppercase tracking-wide text-slate-400 font-semibold">
-                            Avg Peg
-                          </div>
-                          <div className="text-[11px] font-bold text-indigo-700 tabular-nums whitespace-nowrap">
-                            {row.avgPegRank !== null ? `#${row.avgPegRank.toFixed(1)}` : '—'}
-                          </div>
-                        </div>
-                        <div>
-                          <div className="text-[10px] uppercase tracking-wide text-slate-400 font-semibold">
+                          <div className="text-[9.5px] uppercase tracking-tight text-slate-400 font-semibold whitespace-nowrap">
                             Avg Wt
                           </div>
                           <div className="text-[11px] font-semibold text-slate-700 tabular-nums whitespace-nowrap">
@@ -359,15 +335,39 @@ export function AnglersPage({ selectedSeason }: AnglersPageProps) {
                           </div>
                         </div>
                         <div>
-                          <div className="text-[10px] uppercase tracking-wide text-slate-400 font-semibold">
-                            Best
+                          <div className="text-[9.5px] uppercase tracking-tight text-slate-400 font-semibold whitespace-nowrap">
+                            Best Wt
                           </div>
                           <div className="text-[11px] font-semibold text-slate-700 tabular-nums whitespace-nowrap">
                             {formatWeight(row.bestOz)}
                           </div>
                         </div>
                         <div>
-                          <div className="text-[10px] uppercase tracking-wide text-slate-400 font-semibold">
+                          <div className="text-[9.5px] uppercase tracking-tight text-slate-400 font-semibold whitespace-nowrap">
+                            Avg Peg Rank
+                          </div>
+                          <div className="text-[11px] font-bold text-indigo-700 tabular-nums whitespace-nowrap">
+                            {row.avgPegRank !== null ? `#${row.avgPegRank.toFixed(1)}` : '—'}
+                          </div>
+                        </div>
+                        <div>
+                          <div className="text-[9.5px] uppercase tracking-tight text-slate-400 font-semibold whitespace-nowrap">
+                            Sec Pts
+                          </div>
+                          <div className="text-[11px] font-bold text-slate-800 tabular-nums whitespace-nowrap">
+                            {formattedSecPts}
+                          </div>
+                        </div>
+                        <div>
+                          <div className="text-[9.5px] uppercase tracking-tight text-slate-400 font-semibold whitespace-nowrap">
+                            Avg Sec
+                          </div>
+                          <div className="text-[11px] font-semibold text-slate-700 tabular-nums whitespace-nowrap">
+                            {row.avgSecPts !== null ? row.avgSecPts.toFixed(2) : '—'}
+                          </div>
+                        </div>
+                        <div>
+                          <div className="text-[9.5px] uppercase tracking-tight text-slate-400 font-semibold whitespace-nowrap">
                             Sec Wins
                           </div>
                           <div
@@ -380,7 +380,7 @@ export function AnglersPage({ selectedSeason }: AnglersPageProps) {
                         </div>
                       </div>
 
-                      <div className="w-24 shrink-0 bg-slate-100/90 rounded-xl px-2 py-2 border border-slate-200 flex flex-col items-center justify-center text-center">
+                      <div className="w-[88px] shrink-0 bg-slate-100/90 rounded-xl px-1.5 py-2 border border-slate-200 flex flex-col items-center justify-center text-center">
                         <div className="text-[10px] uppercase tracking-wider text-slate-500 font-bold">
                           Total
                         </div>
@@ -450,6 +450,12 @@ export function AnglersPage({ selectedSeason }: AnglersPageProps) {
                       <td className="py-2.5 px-2 text-right font-bold text-slate-950 tabular-nums whitespace-nowrap">
                         {formatWeight(row.totalOz)}
                       </td>
+                      <td className="py-2.5 px-2 text-right text-xs font-medium text-slate-700 tabular-nums whitespace-nowrap">
+                        {formatWeight(row.avgOz)}
+                      </td>
+                      <td className="py-2.5 px-2 text-right text-xs text-slate-600 tabular-nums whitespace-nowrap">
+                        {formatWeight(row.bestOz)}
+                      </td>
                       <td className="py-2.5 px-2 text-right font-semibold text-slate-800 tabular-nums whitespace-nowrap">
                         {Number.isInteger(row.totalSecPts)
                           ? row.totalSecPts
@@ -457,15 +463,6 @@ export function AnglersPage({ selectedSeason }: AnglersPageProps) {
                       </td>
                       <td className="py-2.5 px-2 text-right text-xs text-slate-600 tabular-nums whitespace-nowrap">
                         {row.avgSecPts !== null ? row.avgSecPts.toFixed(2) : '—'}
-                      </td>
-                      <td className="py-2.5 px-2 text-right text-xs font-medium text-indigo-700 tabular-nums whitespace-nowrap">
-                        {row.avgPegRank !== null ? `#${row.avgPegRank.toFixed(1)}` : '—'}
-                      </td>
-                      <td className="py-2.5 px-2 text-right text-xs text-slate-600 tabular-nums whitespace-nowrap">
-                        {formatWeight(row.avgOz)}
-                      </td>
-                      <td className="py-2.5 px-2 text-right text-xs text-slate-600 tabular-nums whitespace-nowrap">
-                        {formatWeight(row.bestOz)}
                       </td>
                       <td className="py-2.5 px-2 text-right whitespace-nowrap">
                         {row.sectionWins > 0 ? (
@@ -475,6 +472,9 @@ export function AnglersPage({ selectedSeason }: AnglersPageProps) {
                         ) : (
                           <span className="text-xs text-slate-400">0</span>
                         )}
+                      </td>
+                      <td className="py-2.5 px-2 text-right text-xs font-medium text-indigo-700 tabular-nums whitespace-nowrap">
+                        {row.avgPegRank !== null ? `#${row.avgPegRank.toFixed(1)}` : '—'}
                       </td>
                       <td className="py-2.5 pl-2 pr-3 text-right text-xs text-slate-500 tabular-nums">
                         {row.matches}
@@ -541,8 +541,10 @@ export function AnglersPage({ selectedSeason }: AnglersPageProps) {
                   </span>
                 </div>
               </div>
-              <div className="bg-white rounded-xl border border-slate-200 p-2">
-                <div className="text-[10px] font-semibold uppercase text-slate-400">Avg Peg</div>
+              <div className="bg-white rounded-xl border border-slate-200 px-1.5 py-2">
+                <div className="text-[9px] sm:text-[10px] font-semibold uppercase tracking-tight text-slate-400 whitespace-nowrap">
+                  Avg Peg Rank
+                </div>
                 <div className="text-xs sm:text-sm font-bold text-indigo-700 tabular-nums">
                   {selectedAngler.avgPegRank !== null
                     ? `#${selectedAngler.avgPegRank.toFixed(1)}`

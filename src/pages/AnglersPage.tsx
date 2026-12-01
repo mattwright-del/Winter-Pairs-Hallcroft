@@ -828,22 +828,20 @@ export function AnglersPage({ selectedSeason }: AnglersPageProps) {
                       </div>
                     </div>
 
-                    <div className="w-[120px] shrink-0 text-right pt-0.5">
-                      <div className="flex items-center justify-end gap-1.5">
-                        {res.isSectionWin && (
-                          <span className="inline-flex items-center gap-0.5 text-[10px] font-bold px-1.5 py-0.5 rounded bg-emerald-100 text-emerald-800">
-                            <Award className="w-3 h-3" />
-                            SEC
-                          </span>
-                        )}
-                        <span className="text-sm font-bold text-slate-900 tabular-nums">
-                          {formatWeight(res.total_weight_oz, res.is_dnw)}
-                        </span>
-                      </div>
+                    <div className="w-[92px] shrink-0 text-right pt-0.5 flex flex-col items-end">
+                      <span className="text-sm font-bold text-slate-900 tabular-nums whitespace-nowrap">
+                        {formatWeight(res.total_weight_oz, res.is_dnw)}
+                      </span>
                       {res.sectionRank !== null && (
-                        <div className="text-[11px] text-slate-500 mt-0.5">
+                        <div className="text-[11px] text-slate-500 mt-0.5 whitespace-nowrap">
                           {formatOrdinal(res.sectionRank)} of {res.sectionSize} in sec
                         </div>
+                      )}
+                      {res.isSectionWin && (
+                        <span className="mt-1 inline-flex items-center gap-0.5 text-[10px] font-bold px-1.5 py-0.5 rounded bg-emerald-100 text-emerald-800 whitespace-nowrap">
+                          <Award className="w-3 h-3" />
+                          SEC
+                        </span>
                       )}
                     </div>
                   </div>

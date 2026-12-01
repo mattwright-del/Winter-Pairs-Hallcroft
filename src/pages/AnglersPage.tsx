@@ -794,8 +794,8 @@ export function AnglersPage({ selectedSeason }: AnglersPageProps) {
                 const masterInfo = res.peg_id ? masterPegMap.get(res.peg_id) : undefined;
 
                 return (
-                  <div key={res.id} className="py-2.5 flex items-center justify-between gap-2">
-                    <div className="min-w-0">
+                  <div key={res.id} className="py-3 flex items-start justify-between gap-3">
+                    <div className="min-w-0 flex-1">
                       <div className="flex items-center gap-1.5 flex-wrap">
                         <span className="text-sm font-semibold text-slate-900">
                           {res.match?.title ?? `Round ${res.match?.round_number ?? '?'}`}
@@ -807,25 +807,28 @@ export function AnglersPage({ selectedSeason }: AnglersPageProps) {
                           </span>
                         )}
                       </div>
-                      <div className="text-xs text-slate-500 flex items-center gap-x-1.5 gap-y-1 flex-wrap mt-1">
-                        <span className="whitespace-nowrap">
+
+                      {/* Grouped Peg + Ranks Bubble */}
+                      <div className="mt-1.5 inline-flex flex-wrap items-center gap-x-2 gap-y-1 px-2.5 py-1.5 rounded-xl bg-slate-50 border border-slate-200/90">
+                        <span className="text-xs font-medium text-slate-700 whitespace-nowrap">
                           {res.peg
                             ? `${res.peg.lake} — Peg ${res.peg.peg_number}`
                             : 'No peg recorded'}
                         </span>
                         {masterInfo && (
                           <span className="inline-flex items-center gap-1 shrink-0">
-                            <span className="text-[10px] font-semibold px-1.5 py-0.5 rounded bg-indigo-50 text-indigo-700 whitespace-nowrap">
+                            <span className="text-[10px] font-semibold px-1.5 py-0.5 rounded-md bg-indigo-100/80 text-indigo-800 whitespace-nowrap">
                               Overall #{masterInfo.masterRank}
                             </span>
-                            <span className="text-[10px] font-semibold px-1.5 py-0.5 rounded bg-slate-100 text-slate-700 whitespace-nowrap">
+                            <span className="text-[10px] font-semibold px-1.5 py-0.5 rounded-md bg-white border border-slate-200 text-slate-700 whitespace-nowrap">
                               Zone #{masterInfo.zoneRank}
                             </span>
                           </span>
                         )}
                       </div>
                     </div>
-                    <div className="text-right shrink-0">
+
+                    <div className="text-right shrink-0 pt-0.5">
                       <div className="flex items-center justify-end gap-1.5">
                         {res.isSectionWin && (
                           <span className="inline-flex items-center gap-0.5 text-[10px] font-bold px-1.5 py-0.5 rounded bg-emerald-100 text-emerald-800">
@@ -838,7 +841,7 @@ export function AnglersPage({ selectedSeason }: AnglersPageProps) {
                         </span>
                       </div>
                       {res.sectionRank !== null && (
-                        <div className="text-[11px] text-slate-500">
+                        <div className="text-[11px] text-slate-500 mt-0.5">
                           {formatOrdinal(res.sectionRank)} of {res.sectionSize} in sec
                         </div>
                       )}

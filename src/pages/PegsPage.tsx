@@ -23,9 +23,9 @@ const LOWEST_FIRST_KEYS: SortKey[] = ['sort_order', 'avgSectionPos'];
 const SORT_OPTIONS: { key: SortKey; tableLabel: string; pillLabel: string }[] = [
   { key: 'totalOz', tableLabel: 'Total Wt', pillLabel: 'Total Wt' },
   { key: 'avgOz', tableLabel: 'Avg Wt', pillLabel: 'Avg Wt' },
-  { key: 'bestOz', tableLabel: 'Best', pillLabel: 'Best Wt' },
+  { key: 'bestOz', tableLabel: 'Best Wt', pillLabel: 'Best Wt' },
   { key: 'avgSectionPos', tableLabel: 'Avg Sec', pillLabel: 'Avg Sec' },
-  { key: 'sectionWins', tableLabel: 'Sec W', pillLabel: 'Sec Wins' },
+  { key: 'sectionWins', tableLabel: 'Sec Wins', pillLabel: 'Sec Wins' },
   { key: 'timesFished', tableLabel: 'Fished', pillLabel: 'Fished' },
   { key: 'sort_order', tableLabel: 'Peg', pillLabel: 'Peg #' },
 ];
@@ -33,11 +33,23 @@ const SORT_OPTIONS: { key: SortKey; tableLabel: string; pillLabel: string }[] = 
 const TABLE_COLUMNS: { key: SortKey; label: string }[] = [
   { key: 'totalOz', label: 'Total Wt' },
   { key: 'avgOz', label: 'Avg Wt' },
-  { key: 'bestOz', label: 'Best' },
+  { key: 'bestOz', label: 'Best Wt' },
   { key: 'avgSectionPos', label: 'Avg Sec' },
-  { key: 'sectionWins', label: 'Sec W' },
+  { key: 'sectionWins', label: 'Sec Wins' },
   { key: 'timesFished', label: 'Fished' },
 ];
+
+function pegStatCellClass(isActive: boolean): string {
+  return `rounded-lg py-1 px-1 transition ${
+    isActive ? 'bg-amber-100/90 ring-1 ring-amber-300' : ''
+  }`;
+}
+
+function pegStatLabelClass(isActive: boolean): string {
+  return `text-[10px] uppercase tracking-wide whitespace-nowrap ${
+    isActive ? 'text-amber-900 font-bold' : 'text-slate-400 font-semibold'
+  }`;
+}
 
 interface LakeTheme {
   rowBorder: string;
@@ -271,7 +283,7 @@ export function PegsPage({ selectedSeason }: PegsPageProps) {
                 onClick={() => handleSort(key)}
                 className={`shrink-0 inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg text-xs font-semibold transition ${
                   active
-                    ? 'bg-slate-900 text-white shadow-xs'
+                    ? 'bg-slate-900 text-white shadow-sm'
                     : 'bg-white text-slate-600 border border-slate-200 hover:bg-slate-100'
                 }`}
               >
@@ -287,11 +299,14 @@ export function PegsPage({ selectedSeason }: PegsPageProps) {
           })}
         </div>
 
-        {/* Mobile Card List (Full-Width Peg Header + 2x2 Stat Grid + Side Total Box) */}
+        {/* Mobile Card List (Full-Width Peg Header + Highlighted 2x2 Grid + Side Total Box) */}
         <div className="sm:hidden divide-y divide-slate-100">
           {filteredAndSorted.map((row, idx) => {
             const displayRank = idx + 1;
             const theme = getLakeTheme(row.peg.lake);
+            const isTotalActive = sortKey === 'totalOz';
+            const isFishedActive = sortKey === 'timesFished';
+            const isPegNumActive = sortKey === 'sort_order';
 
             return (
               <button
@@ -320,7 +335,13 @@ export function PegsPage({ selectedSeason }: PegsPageProps) {
                     <span className="text-xs text-slate-300 shrink-0">—</span>
                   )}
 
-                  <span className="font-bold text-sm text-slate-900 leading-snug">
+                  <span
+                    className={`font-bold text-sm leading-snug transition ${
+                      isPegNumActive
+                        ? 'px-1.5 py-0.5 rounded-md bg-amber-100 ring-1 ring-amber-300 text-slate-950'
+                        : 'text-slate-900'
+                    }`}
+                  >
                     Peg {row.peg.peg_number}
                   </span>
 
@@ -334,38 +355,65 @@ export function PegsPage({ selectedSeason }: PegsPageProps) {
 
                 {/* Bottom Split: 2x2 Stat Grid (Left) + Total Box (Right) */}
                 <div className="flex items-stretch gap-2">
-                  <div className="flex-1 bg-slate-50/90 rounded-xl p-2 border border-slate-200/80 grid grid-cols-2 gap-x-2 gap-y-2 text-center">
-                    <div>
-                      <div className="text-[10px] uppercase tracking-wide text-slate-400 font-semibold">
+                  <div className="flex-1 bg-slate-50/90 rounded-xl p-1.5 border border-slate-200/80 grid grid-cols-2 gap-1 text-center">
+                    <div className={pegStatCellClass(sortKey === 'avgOz')}>
+                      <div className={pegStatLabelClass(sortKey === 'avgOz')}>
                         Avg Wt
                       </div>
-                      <div className="text-[11px] font-semibold text-slate-700 tabular-nums whitespace-nowrap">
+                      <div
+                        className={`text-[11px] tabular-nums whitespace-nowrap ${
+                          sortKey === 'avgOz'
+                            ? 'font-extrabold text-slate-950'
+                            : 'font-semibold text-slate-700'
+                        }`}
+                      >
                         {row.timesFished > 0 ? formatWeight(row.avgOz) : '—'}
                       </div>
                     </div>
-                    <div>
-                      <div className="text-[10px] uppercase tracking-wide text-slate-400 font-semibold">
-                        Best
+
+                    <div className={pegStatCellClass(sortKey === 'bestOz')}>
+                      <div className={pegStatLabelClass(sortKey === 'bestOz')}>
+                        Best Wt
                       </div>
-                      <div className="text-[11px] font-semibold text-slate-700 tabular-nums whitespace-nowrap">
+                      <div
+                        className={`text-[11px] tabular-nums whitespace-nowrap ${
+                          sortKey === 'bestOz'
+                            ? 'font-extrabold text-slate-950'
+                            : 'font-semibold text-slate-700'
+                        }`}
+                      >
                         {row.timesFished > 0 ? formatWeight(row.bestOz) : '—'}
                       </div>
                     </div>
-                    <div>
-                      <div className="text-[10px] uppercase tracking-wide text-slate-400 font-semibold">
+
+                    <div className={pegStatCellClass(sortKey === 'avgSectionPos')}>
+                      <div className={pegStatLabelClass(sortKey === 'avgSectionPos')}>
                         Avg Sec
                       </div>
-                      <div className="text-[11px] font-bold text-indigo-700 tabular-nums whitespace-nowrap">
+                      <div
+                        className={`text-[11px] tabular-nums whitespace-nowrap ${
+                          sortKey === 'avgSectionPos'
+                            ? 'font-extrabold text-indigo-900'
+                            : 'font-bold text-indigo-700'
+                        }`}
+                      >
                         {row.avgSectionPos !== null ? row.avgSectionPos.toFixed(2) : '—'}
                       </div>
                     </div>
-                    <div>
-                      <div className="text-[10px] uppercase tracking-wide text-slate-400 font-semibold">
+
+                    <div className={pegStatCellClass(sortKey === 'sectionWins')}>
+                      <div className={pegStatLabelClass(sortKey === 'sectionWins')}>
                         Sec Wins
                       </div>
                       <div
-                        className={`text-[11px] font-bold tabular-nums whitespace-nowrap ${
-                          row.sectionWins > 0 ? 'text-emerald-700' : 'text-slate-400'
+                        className={`text-[11px] tabular-nums whitespace-nowrap ${
+                          sortKey === 'sectionWins'
+                            ? row.sectionWins > 0
+                              ? 'font-extrabold text-emerald-900'
+                              : 'font-extrabold text-slate-800'
+                            : row.sectionWins > 0
+                              ? 'font-bold text-emerald-700'
+                              : 'font-bold text-slate-400'
                         }`}
                       >
                         {row.sectionWins}
@@ -373,14 +421,32 @@ export function PegsPage({ selectedSeason }: PegsPageProps) {
                     </div>
                   </div>
 
-                  <div className="w-24 shrink-0 bg-slate-100/90 rounded-xl px-2 py-2 border border-slate-200 flex flex-col items-center justify-center text-center">
-                    <div className="text-[10px] uppercase tracking-wider text-slate-500 font-bold">
+                  <div
+                    className={`w-24 shrink-0 rounded-xl px-2 py-2 border flex flex-col items-center justify-center text-center transition ${
+                      isTotalActive
+                        ? 'bg-amber-100/90 border-amber-300 ring-1 ring-amber-300'
+                        : 'bg-slate-100/90 border-slate-200'
+                    }`}
+                  >
+                    <div
+                      className={`text-[10px] uppercase tracking-wider font-bold ${
+                        isTotalActive ? 'text-amber-900' : 'text-slate-500'
+                      }`}
+                    >
                       Total
                     </div>
                     <div className="text-xs font-extrabold text-slate-950 tabular-nums whitespace-nowrap mt-0.5">
                       {row.timesFished > 0 ? formatWeight(row.totalOz) : '—'}
                     </div>
-                    <div className="text-[10px] text-slate-400 font-medium tabular-nums mt-0.5">
+                    <div
+                      className={`text-[10px] tabular-nums mt-0.5 ${
+                        isFishedActive
+                          ? 'px-1.5 py-0.5 rounded-md bg-amber-100 ring-1 ring-amber-300 text-amber-950 font-bold'
+                          : isTotalActive
+                            ? 'text-amber-800/80 font-medium'
+                            : 'text-slate-400 font-medium'
+                      }`}
+                    >
                       {row.timesFished} fished
                     </div>
                   </div>
@@ -398,33 +464,52 @@ export function PegsPage({ selectedSeason }: PegsPageProps) {
                 <th className="py-2.5 pl-3 pr-2 w-12 whitespace-nowrap">Rank</th>
                 <th
                   onClick={() => handleSort('sort_order')}
-                  className="py-2.5 px-2 sticky left-0 bg-slate-50 z-10 cursor-pointer select-none hover:text-slate-900 whitespace-nowrap"
+                  className={`py-2.5 px-2 sticky left-0 z-10 cursor-pointer select-none whitespace-nowrap transition ${
+                    sortKey === 'sort_order'
+                      ? 'bg-amber-50 text-slate-950 font-bold'
+                      : 'bg-slate-50 hover:text-slate-900'
+                  }`}
                 >
                   <span className="inline-flex items-center gap-0.5">
                     Peg
-                    <ArrowUpDown
-                      className={`w-3 h-3 ${
-                        sortKey === 'sort_order' ? 'text-slate-900' : 'text-slate-300'
-                      }`}
-                    />
+                    {sortKey === 'sort_order' ? (
+                      sortAsc ? (
+                        <ArrowUp className="w-3 h-3 text-amber-600" />
+                      ) : (
+                        <ArrowDown className="w-3 h-3 text-amber-600" />
+                      )
+                    ) : (
+                      <ArrowUpDown className="w-3 h-3 text-slate-300" />
+                    )}
                   </span>
                 </th>
-                {TABLE_COLUMNS.map(({ key, label }) => (
-                  <th
-                    key={key}
-                    onClick={() => handleSort(key)}
-                    className="py-2.5 px-2 text-right whitespace-nowrap cursor-pointer select-none hover:text-slate-900"
-                  >
-                    <span className="inline-flex items-center gap-0.5 justify-end">
-                      {label}
-                      <ArrowUpDown
-                        className={`w-3 h-3 ${
-                          sortKey === key ? 'text-slate-900' : 'text-slate-300'
-                        }`}
-                      />
-                    </span>
-                  </th>
-                ))}
+                {TABLE_COLUMNS.map(({ key, label }) => {
+                  const active = sortKey === key;
+                  return (
+                    <th
+                      key={key}
+                      onClick={() => handleSort(key)}
+                      className={`py-2.5 px-2 text-right whitespace-nowrap cursor-pointer select-none transition ${
+                        active
+                          ? 'bg-amber-50 text-slate-950 font-bold'
+                          : 'hover:text-slate-900'
+                      }`}
+                    >
+                      <span className="inline-flex items-center gap-0.5 justify-end">
+                        {label}
+                        {active ? (
+                          sortAsc ? (
+                            <ArrowUp className="w-3 h-3 text-amber-600" />
+                          ) : (
+                            <ArrowDown className="w-3 h-3 text-amber-600" />
+                          )
+                        ) : (
+                          <ArrowUpDown className="w-3 h-3 text-slate-300" />
+                        )}
+                      </span>
+                    </th>
+                  );
+                })}
               </tr>
             </thead>
             <tbody className="divide-y divide-slate-100 text-sm">
@@ -456,7 +541,11 @@ export function PegsPage({ selectedSeason }: PegsPageProps) {
                         <span className="text-xs text-slate-300">—</span>
                       )}
                     </td>
-                    <td className="py-2.5 px-2 whitespace-nowrap sticky left-0 bg-white group-hover:bg-amber-50/60 transition">
+                    <td
+                      className={`py-2.5 px-2 whitespace-nowrap sticky left-0 group-hover:bg-amber-50/60 transition ${
+                        sortKey === 'sort_order' ? 'bg-amber-50/50' : 'bg-white'
+                      }`}
+                    >
                       <div className="font-bold text-slate-900">
                         Peg {row.peg.peg_number}
                       </div>
@@ -467,19 +556,39 @@ export function PegsPage({ selectedSeason }: PegsPageProps) {
                         {row.peg.lake}
                       </span>
                     </td>
-                    <td className="py-2.5 px-2 text-right font-bold text-slate-950 tabular-nums whitespace-nowrap">
+                    <td
+                      className={`py-2.5 px-2 text-right font-bold text-slate-950 tabular-nums whitespace-nowrap ${
+                        sortKey === 'totalOz' ? 'bg-amber-50/50' : ''
+                      }`}
+                    >
                       {row.timesFished > 0 ? formatWeight(row.totalOz) : '—'}
                     </td>
-                    <td className="py-2.5 px-2 text-right font-semibold text-slate-800 tabular-nums whitespace-nowrap">
+                    <td
+                      className={`py-2.5 px-2 text-right font-semibold text-slate-800 tabular-nums whitespace-nowrap ${
+                        sortKey === 'avgOz' ? 'bg-amber-50/50 font-bold text-slate-950' : ''
+                      }`}
+                    >
                       {row.timesFished > 0 ? formatWeight(row.avgOz) : '—'}
                     </td>
-                    <td className="py-2.5 px-2 text-right text-xs text-slate-600 tabular-nums whitespace-nowrap">
+                    <td
+                      className={`py-2.5 px-2 text-right text-xs text-slate-600 tabular-nums whitespace-nowrap ${
+                        sortKey === 'bestOz' ? 'bg-amber-50/50 font-bold text-slate-950' : ''
+                      }`}
+                    >
                       {row.timesFished > 0 ? formatWeight(row.bestOz) : '—'}
                     </td>
-                    <td className="py-2.5 px-2 text-right text-xs font-medium text-indigo-700 tabular-nums whitespace-nowrap">
+                    <td
+                      className={`py-2.5 px-2 text-right text-xs font-medium text-indigo-700 tabular-nums whitespace-nowrap ${
+                        sortKey === 'avgSectionPos' ? 'bg-amber-50/50 font-bold text-indigo-900' : ''
+                      }`}
+                    >
                       {row.avgSectionPos !== null ? row.avgSectionPos.toFixed(2) : '—'}
                     </td>
-                    <td className="py-2.5 px-2 text-right whitespace-nowrap">
+                    <td
+                      className={`py-2.5 px-2 text-right whitespace-nowrap ${
+                        sortKey === 'sectionWins' ? 'bg-amber-50/50' : ''
+                      }`}
+                    >
                       {row.sectionWins > 0 ? (
                         <span className="inline-flex items-center text-xs font-bold px-1.5 py-0.5 rounded bg-emerald-100 text-emerald-800">
                           {row.sectionWins}
@@ -488,7 +597,11 @@ export function PegsPage({ selectedSeason }: PegsPageProps) {
                         <span className="text-xs text-slate-400">0</span>
                       )}
                     </td>
-                    <td className="py-2.5 pl-2 pr-3 text-right text-xs text-slate-500 tabular-nums">
+                    <td
+                      className={`py-2.5 pl-2 pr-3 text-right text-xs text-slate-500 tabular-nums ${
+                        sortKey === 'timesFished' ? 'bg-amber-50/50 font-bold text-slate-950' : ''
+                      }`}
+                    >
                       {row.timesFished}
                     </td>
                   </tr>

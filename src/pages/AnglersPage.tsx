@@ -828,7 +828,7 @@ export function AnglersPage({ selectedSeason }: AnglersPageProps) {
                       </div>
                     </div>
 
-                    <div className="text-right shrink-0 pt-0.5">
+                    <div className="w-[120px] shrink-0 text-right pt-0.5">
                       <div className="flex items-center justify-end gap-1.5">
                         {res.isSectionWin && (
                           <span className="inline-flex items-center gap-0.5 text-[10px] font-bold px-1.5 py-0.5 rounded bg-emerald-100 text-emerald-800">

@@ -79,6 +79,19 @@ export function LeaguePage({ seasons, selectedSeason }: LeaguePageProps) {
     void loadLeagueData();
   }, [activeSeasonId]);
 
+  const roundSlots = useMemo(() => {
+    const maxRound = Math.max(6, ...matches.map((m) => m.round_number));
+    return Array.from({ length: maxRound }, (_, i) => i + 1);
+  }, [matches]);
+
+  const matchByRound = useMemo(() => {
+    const map = new Map<number, Match>();
+    for (const m of matches) {
+      map.set(m.round_number, m);
+    }
+    return map;
+  }, [matches]);
+
   const standings = useMemo<PairStanding[]>(() => {
     const rows: PairStanding[] = pairs.map((pair) => {
       const pairResults = results.filter((r) => r.pair_id === pair.id);
@@ -193,7 +206,7 @@ export function LeaguePage({ seasons, selectedSeason }: LeaguePageProps) {
           </span>
         </div>
 
-        {/* Mobile Card List (Zero Horizontal Scroll) */}
+        {/* Mobile Card List (Full-Width Pair Header + 6-Round Grid + Side Total) */}
         <div className="sm:hidden divide-y divide-slate-100">
           {standings.map((row) => {
             const isPaid = row.rank <= 10;
@@ -204,64 +217,68 @@ export function LeaguePage({ seasons, selectedSeason }: LeaguePageProps) {
                 key={row.pair.id}
                 type="button"
                 onClick={() => setSelectedPair(row)}
-                className={`w-full text-left px-3.5 py-3 transition hover:bg-amber-50/60 active:bg-amber-50 space-y-2 ${
+                className={`w-full text-left px-3.5 py-3 transition hover:bg-amber-50/60 active:bg-amber-50 space-y-2.5 ${
                   isPaid ? 'bg-emerald-50/25' : 'bg-white'
                 }`}
               >
-                {/* Top Row: Rank, Pair Name & Total Weight */}
-                <div className="flex items-center justify-between gap-2.5">
-                  <div className="flex items-center gap-2.5 min-w-0">
-                    <span
-                      className={`inline-flex items-center justify-center w-6 h-6 rounded-full text-xs font-bold shrink-0 ${
-                        row.rank === 1
-                          ? 'bg-amber-400 text-slate-950'
-                          : row.rank === 2
-                            ? 'bg-slate-300 text-slate-900'
-                            : row.rank === 3
-                              ? 'bg-amber-700 text-white'
-                              : isPaid
-                                ? 'bg-emerald-100 text-emerald-800'
-                                : 'bg-slate-100 text-slate-600'
-                      }`}
-                    >
-                      {row.rank}
-                    </span>
-                    <div className="min-w-0 flex items-center gap-1.5">
-                      <span className="font-bold text-sm text-slate-900 truncate">
-                        {row.pair.pair_name}
-                      </span>
-                      {isPodium && <Award className="w-3.5 h-3.5 text-amber-500 shrink-0" />}
-                    </div>
-                  </div>
-
-                  <div className="text-right shrink-0">
-                    <div className="text-sm font-extrabold text-slate-950 tabular-nums">
-                      {formatWeight(row.totalOz)}
-                    </div>
-                    <div className="text-[10px] text-slate-400 font-medium tabular-nums">
-                      {row.roundsFished} {row.roundsFished === 1 ? 'rd' : 'rds'}
-                    </div>
-                  </div>
+                {/* Top Row: Rank + Full Pair Name */}
+                <div className="flex items-center gap-2.5">
+                  <span
+                    className={`inline-flex items-center justify-center w-6 h-6 rounded-full text-xs font-bold shrink-0 ${
+                      row.rank === 1
+                        ? 'bg-amber-400 text-slate-950'
+                        : row.rank === 2
+                          ? 'bg-slate-300 text-slate-900'
+                          : row.rank === 3
+                            ? 'bg-amber-700 text-white'
+                            : isPaid
+                              ? 'bg-emerald-100 text-emerald-800'
+                              : 'bg-slate-100 text-slate-600'
+                    }`}
+                  >
+                    {row.rank}
+                  </span>
+                  <span className="font-bold text-sm text-slate-900 leading-snug">
+                    {row.pair.pair_name}
+                  </span>
+                  {isPodium && <Award className="w-3.5 h-3.5 text-amber-500 shrink-0" />}
                 </div>
 
-                {/* Round-by-Round Mini Grid */}
-                {matches.length > 0 && (
-                  <div className="grid grid-cols-3 gap-1.5 bg-slate-50/90 rounded-xl p-2 border border-slate-100 text-center">
-                    {matches.map((m) => {
-                      const rd = row.roundTotals[m.id];
+                {/* Bottom Split: 6 Rounds Grid (Left) + Total Box (Right) */}
+                <div className="flex items-stretch gap-2">
+                  <div className="flex-1 bg-slate-50/90 rounded-xl p-2 border border-slate-200/80 grid grid-cols-3 gap-x-1 gap-y-2 text-center">
+                    {roundSlots.map((roundNum) => {
+                      const match = matchByRound.get(roundNum);
+                      const rd = match ? row.roundTotals[match.id] : undefined;
                       return (
-                        <div key={m.id}>
+                        <div key={roundNum}>
                           <div className="text-[10px] uppercase tracking-wide text-slate-400 font-semibold">
-                            R{m.round_number}
+                            R{roundNum}
                           </div>
-                          <div className="text-xs font-semibold text-slate-700 tabular-nums">
+                          <div
+                            className={`text-[11px] font-semibold tabular-nums whitespace-nowrap ${
+                              rd ? 'text-slate-800' : 'text-slate-300'
+                            }`}
+                          >
                             {rd ? formatWeight(rd.totalOz) : '—'}
                           </div>
                         </div>
                       );
                     })}
                   </div>
-                )}
+
+                  <div className="w-24 shrink-0 bg-slate-100/90 rounded-xl px-2 py-2 border border-slate-200 flex flex-col items-center justify-center text-center">
+                    <div className="text-[10px] uppercase tracking-wider text-slate-500 font-bold">
+                      Total
+                    </div>
+                    <div className="text-xs font-extrabold text-slate-950 tabular-nums whitespace-nowrap mt-0.5">
+                      {formatWeight(row.totalOz)}
+                    </div>
+                    <div className="text-[10px] text-slate-400 font-medium tabular-nums mt-0.5">
+                      {row.roundsFished} {row.roundsFished === 1 ? 'rd' : 'rds'}
+                    </div>
+                  </div>
+                </div>
               </button>
             );
           })}

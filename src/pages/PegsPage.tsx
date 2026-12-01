@@ -49,7 +49,7 @@ const AVERAGE_SORT_KEYS: SortKey[] = ['avgOz', 'avgSectionPos'];
 
 const SORT_OPTIONS: { key: SortKey; tableLabel: string; pillLabel: string }[] = [
   { key: 'totalOz', tableLabel: 'Total Wt', pillLabel: 'Total Wt' },
-  { key: 'masterRank', tableLabel: 'Master Rank', pillLabel: 'Master Rank' },
+  { key: 'masterRank', tableLabel: 'Overall Rank', pillLabel: 'Overall Rank' },
   { key: 'zoneRank', tableLabel: 'Zone Rank', pillLabel: 'Zone Rank' },
   { key: 'avgOz', tableLabel: 'Avg Wt', pillLabel: 'Avg Wt' },
   { key: 'bestOz', tableLabel: 'Best Wt', pillLabel: 'Best Wt' },
@@ -60,7 +60,7 @@ const SORT_OPTIONS: { key: SortKey; tableLabel: string; pillLabel: string }[] = 
 ];
 
 const TABLE_COLUMNS: { key: SortKey; label: string }[] = [
-  { key: 'masterRank', label: 'Master Rank' },
+  { key: 'masterRank', label: 'Overall Rank' },
   { key: 'zoneRank', label: 'Zone Rank' },
   { key: 'totalOz', label: 'Total Wt' },
   { key: 'avgOz', label: 'Avg Wt' },
@@ -147,7 +147,7 @@ export function PegsPage({ selectedSeason }: PegsPageProps) {
     setCustomMinFished(null);
   }, [selectedSeason]);
 
-  // Load universal pegs + lightweight all-time results once for Master & Zone Peg Ranks
+  // Load universal pegs + lightweight all-time results once for Overall & Zone Peg Ranks
   useEffect(() => {
     async function loadUniversalMasterData() {
       const [{ data: pegData }, { data: allResData }] = await Promise.all([
@@ -303,7 +303,6 @@ export function PegsPage({ selectedSeason }: PegsPageProps) {
         if (rankB === null) return -1;
         if (rankA !== rankB) return sortAsc ? rankA - rankB : rankB - rankA;
 
-        // Tiebreaker: overall master rank -> total weight -> sort order
         if ((a.masterRank ?? 9999) !== (b.masterRank ?? 9999)) {
           return (a.masterRank ?? 9999) - (b.masterRank ?? 9999);
         }
@@ -461,7 +460,7 @@ export function PegsPage({ selectedSeason }: PegsPageProps) {
               )
             </h2>
             <p className="text-[11px] text-slate-500 hidden sm:block">
-              Master & Zone Ranks use all-time results • Avg sorts auto-filter low-sample pegs • Tap a peg for history
+              Overall & Zone Ranks use all-time results • Avg sorts auto-filter low-sample pegs • Tap a peg for history
             </p>
             <p className="text-[11px] text-slate-500 sm:hidden">
               Sort by stat below • Tap any peg for full history
@@ -617,7 +616,7 @@ export function PegsPage({ selectedSeason }: PegsPageProps) {
 
                         <div className={pegStatCellClass(sortKey === 'masterRank')}>
                           <div className={pegStatLabelClass(sortKey === 'masterRank')}>
-                            Master Rank
+                            Overall Rank
                           </div>
                           <div
                             className={`text-[11px] tabular-nums whitespace-nowrap ${
@@ -912,7 +911,7 @@ export function PegsPage({ selectedSeason }: PegsPageProps) {
                   {selectedPeg.masterRank !== null && (
                     <span className="inline-flex items-center gap-1 shrink-0">
                       <span className="text-xs font-bold px-2 py-0.5 rounded-full bg-amber-400 text-slate-950 whitespace-nowrap">
-                        Master #{selectedPeg.masterRank}
+                        Overall #{selectedPeg.masterRank}
                       </span>
                       {selectedPeg.zoneRank !== null && (
                         <span className="text-xs font-semibold px-2 py-0.5 rounded-full bg-slate-800 text-slate-200 border border-slate-700 whitespace-nowrap">

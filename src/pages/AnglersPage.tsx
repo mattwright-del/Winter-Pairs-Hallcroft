@@ -794,7 +794,7 @@ export function AnglersPage({ selectedSeason }: AnglersPageProps) {
                 const masterInfo = res.peg_id ? masterPegMap.get(res.peg_id) : undefined;
 
                 return (
-                  <div key={res.id} className="py-3 flex items-start justify-between gap-3">
+                  <div key={res.id} className="py-3 flex items-stretch justify-between gap-3">
                     <div className="min-w-0 flex-1">
                       <div className="flex items-center gap-1.5 flex-wrap">
                         <span className="text-sm font-semibold text-slate-900">
@@ -808,7 +808,7 @@ export function AnglersPage({ selectedSeason }: AnglersPageProps) {
                         )}
                       </div>
 
-                      {/* Uniform Grouped Peg + Bottom-Line Ranks Bubble */}
+                      {/* Uniform Full-Width Grouped Peg + Bottom-Line Ranks Bubble */}
                       <div className="mt-1.5 w-full flex flex-col items-start gap-1.5 px-2.5 py-2 rounded-xl bg-slate-50 border border-slate-200/90">
                         <span className="text-xs font-medium text-slate-700 whitespace-nowrap">
                           {res.peg

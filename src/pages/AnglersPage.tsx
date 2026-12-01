@@ -7,7 +7,6 @@ import {
   ArrowUpDown,
   ArrowUp,
   ArrowDown,
-  Filter,
 } from 'lucide-react';
 import { supabase } from '../lib/supabase';
 import { formatWeight } from '../lib/weights';
@@ -180,32 +179,25 @@ export function AnglersPage({ selectedSeason }: AnglersPageProps) {
         </div>
 
         {maxRounds > 1 && (
-          <div className="relative shrink-0">
-            <Filter
-              className={`w-3.5 h-3.5 absolute left-3 top-1/2 -translate-y-1/2 pointer-events-none ${
-                activeMinRounds > 1 ? 'text-amber-400' : 'text-slate-400'
-              }`}
-            />
-            <select
-              aria-label="Minimum rounds fished"
-              value={activeMinRounds}
-              onChange={(e) => setMinRounds(Number(e.target.value))}
-              className={`pl-8 pr-3 py-2.5 text-xs sm:text-sm font-semibold rounded-2xl border shadow-sm focus:outline-none focus:ring-2 focus:ring-slate-900 transition cursor-pointer ${
-                activeMinRounds > 1
-                  ? 'bg-slate-900 text-white border-slate-900'
-                  : 'bg-white text-slate-700 border-slate-200 hover:bg-slate-50'
-              }`}
-            >
-              <option value={1} className="bg-white text-slate-900">
-                Min Rds: All
+          <select
+            aria-label="Minimum rounds fished"
+            value={activeMinRounds}
+            onChange={(e) => setMinRounds(Number(e.target.value))}
+            className={`shrink-0 px-3 py-2.5 text-xs sm:text-sm font-semibold rounded-2xl border shadow-sm focus:outline-none focus:ring-2 focus:ring-slate-900 transition cursor-pointer ${
+              activeMinRounds > 1
+                ? 'bg-slate-900 text-white border-slate-900'
+                : 'bg-white text-slate-700 border-slate-200 hover:bg-slate-50'
+            }`}
+          >
+            <option value={1} className="bg-white text-slate-900">
+              Min Rds: All
+            </option>
+            {roundFilterOptions.map((count) => (
+              <option key={count} value={count} className="bg-white text-slate-900">
+                Min: {count}+ rds
               </option>
-              {roundFilterOptions.map((count) => (
-                <option key={count} value={count} className="bg-white text-slate-900">
-                  Min: {count}+ rds
-                </option>
-              ))}
-            </select>
-          </div>
+            ))}
+          </select>
         )}
       </div>
 

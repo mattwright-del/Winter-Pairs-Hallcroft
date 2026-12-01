@@ -13,7 +13,6 @@ import { formatWeight } from '../lib/weights';
 import { calculateStats, formatOrdinal, type AnglerStatRow } from '../lib/stats';
 import {
   calculateMasterPegRanks,
-  formatMasterRankCompact,
   type HistoricalResultLite,
 } from '../lib/masterPegRank';
 import type { MatchResult, Peg, SeasonFilter } from '../types/database';
@@ -808,29 +807,21 @@ export function AnglersPage({ selectedSeason }: AnglersPageProps) {
                           </span>
                         )}
                       </div>
-                      <div className="text-xs text-slate-500 flex items-center gap-1.5 flex-wrap mt-1">
-                        <span>
+                      <div className="text-xs text-slate-500 flex items-center gap-x-1.5 gap-y-1 flex-wrap mt-1">
+                        <span className="whitespace-nowrap">
                           {res.peg
                             ? `${res.peg.lake} — Peg ${res.peg.peg_number}`
                             : 'No peg recorded'}
                         </span>
                         {masterInfo && (
-                          <>
+                          <span className="inline-flex items-center gap-1 shrink-0">
                             <span className="text-[10px] font-semibold px-1.5 py-0.5 rounded bg-indigo-50 text-indigo-700 whitespace-nowrap">
-                              Peg Rank{' '}
-                              {formatMasterRankCompact(
-                                masterInfo.masterRank,
-                                masterInfo.totalRankedPegs
-                              )}
+                              Peg Rank #{masterInfo.masterRank}
                             </span>
                             <span className="text-[10px] font-semibold px-1.5 py-0.5 rounded bg-slate-100 text-slate-700 whitespace-nowrap">
-                              Zone{' '}
-                              {formatMasterRankCompact(
-                                masterInfo.zoneRank,
-                                masterInfo.totalZonePegs
-                              )}
+                              Zone #{masterInfo.zoneRank}
                             </span>
-                          </>
+                          </span>
                         )}
                       </div>
                     </div>

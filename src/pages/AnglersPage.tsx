@@ -51,6 +51,36 @@ function statLabelClass(isActive: boolean): string {
   }`;
 }
 
+function isPureSubstitute(row: AnglerStatRow): boolean {
+  return row.results.length > 0 && row.results.every((r) => r.is_substitute);
+}
+
+function getLatestPartnerName(row: AnglerStatRow): string | null {
+  const regularResults = row.results.filter(
+    (r) =>
+      !r.is_substitute &&
+      r.pair &&
+      (r.pair.angler_1_id === row.angler.id || r.pair.angler_2_id === row.angler.id)
+  );
+
+  if (regularResults.length === 0) return null;
+
+  const sorted = [...regularResults].sort((a, b) => {
+    const dateA = a.match?.match_date ?? '';
+    const dateB = b.match?.match_date ?? '';
+    if (dateA !== dateB) return dateB.localeCompare(dateA);
+    return (b.match?.round_number ?? 0) - (a.match?.round_number ?? 0);
+  });
+
+  const latestPair = sorted[0].pair;
+  if (!latestPair) return null;
+
+  if (latestPair.angler_1_id === row.angler.id) {
+    return latestPair.angler_2?.name ?? null;
+  }
+  return latestPair.angler_1?.name ?? null;
+}
+
 export function AnglersPage({ selectedSeason }: AnglersPageProps) {
   const [results, setResults] = useState<MatchResult[]>([]);
   const [pegs, setPegs] = useState<Peg[]>([]);
@@ -194,6 +224,8 @@ export function AnglersPage({ selectedSeason }: AnglersPageProps) {
   }
 
   const isFiltered = activeMinRounds > 1 || search.trim().length > 0;
+  const selectedPartnerName = selectedAngler ? getLatestPartnerName(selectedAngler) : null;
+  const selectedIsOnlySub = selectedAngler ? isPureSubstitute(selectedAngler) : false;
 
   return (
     <div className="space-y-4">
@@ -326,6 +358,7 @@ export function AnglersPage({ selectedSeason }: AnglersPageProps) {
             <div className="sm:hidden divide-y divide-slate-100">
               {filteredAndSorted.map((row, idx) => {
                 const isTotalActive = sortKey === 'totalOz';
+                const onlySub = isPureSubstitute(row);
 
                 return (
                   <button
@@ -344,13 +377,13 @@ export function AnglersPage({ selectedSeason }: AnglersPageProps) {
                           <span className="font-bold text-sm text-slate-900 leading-snug">
                             {row.angler.name}
                           </span>
-                          {row.angler.is_guest && (
+                          {onlySub && (
                             <span className="text-[10px] font-bold px-1.5 py-0.5 rounded bg-amber-100 text-amber-800">
                               SUB
                             </span>
                           )}
                         </div>
-                        {row.subbedForNames.length > 0 && (
+                        {onlySub && row.subbedForNames.length > 0 && (
                           <div className="text-[11px] text-amber-700 mt-0.5">
                             Sub for {row.subbedForNames.join(', ')}
                           </div>
@@ -517,87 +550,91 @@ export function AnglersPage({ selectedSeason }: AnglersPageProps) {
                   </tr>
                 </thead>
                 <tbody className="divide-y divide-slate-100 text-sm">
-                  {filteredAndSorted.map((row, idx) => (
-                    <tr
-                      key={row.angler.id}
-                      onClick={() => setSelectedAngler(row)}
-                      className="cursor-pointer hover:bg-amber-50/60 transition"
-                    >
-                      <td className="py-2.5 pl-3 pr-2 text-xs font-semibold text-slate-400">
-                        {idx + 1}
-                      </td>
-                      <td className="py-2.5 px-2 font-medium text-slate-900 whitespace-nowrap sticky left-0 bg-white">
-                        <div className="flex items-center gap-1.5">
-                          <span>{row.angler.name}</span>
-                          {row.angler.is_guest && (
-                            <span className="text-[10px] font-bold px-1.5 py-0.5 rounded bg-amber-100 text-amber-800">
-                              SUB
-                            </span>
-                          )}
-                        </div>
-                        {row.subbedForNames.length > 0 && (
-                          <div className="text-[11px] font-normal text-amber-700">
-                            Sub for {row.subbedForNames.join(', ')}
+                  {filteredAndSorted.map((row, idx) => {
+                    const onlySub = isPureSubstitute(row);
+
+                    return (
+                      <tr
+                        key={row.angler.id}
+                        onClick={() => setSelectedAngler(row)}
+                        className="cursor-pointer hover:bg-amber-50/60 transition"
+                      >
+                        <td className="py-2.5 pl-3 pr-2 text-xs font-semibold text-slate-400">
+                          {idx + 1}
+                        </td>
+                        <td className="py-2.5 px-2 font-medium text-slate-900 whitespace-nowrap sticky left-0 bg-white">
+                          <div className="flex items-center gap-1.5">
+                            <span>{row.angler.name}</span>
+                            {onlySub && (
+                              <span className="text-[10px] font-bold px-1.5 py-0.5 rounded bg-amber-100 text-amber-800">
+                                SUB
+                              </span>
+                            )}
                           </div>
-                        )}
-                      </td>
-                      <td
-                        className={`py-2.5 px-2 text-right font-bold text-slate-950 tabular-nums whitespace-nowrap ${
-                          sortKey === 'totalOz' ? 'bg-amber-50/50' : ''
-                        }`}
-                      >
-                        {formatWeight(row.totalOz)}
-                      </td>
-                      <td
-                        className={`py-2.5 px-2 text-right text-xs font-medium text-slate-700 tabular-nums whitespace-nowrap ${
-                          sortKey === 'avgOz' ? 'bg-amber-50/50 font-bold text-slate-950' : ''
-                        }`}
-                      >
-                        {formatWeight(row.avgOz)}
-                      </td>
-                      <td
-                        className={`py-2.5 px-2 text-right text-xs text-slate-600 tabular-nums whitespace-nowrap ${
-                          sortKey === 'bestOz' ? 'bg-amber-50/50 font-bold text-slate-950' : ''
-                        }`}
-                      >
-                        {formatWeight(row.bestOz)}
-                      </td>
-                      <td
-                        className={`py-2.5 px-2 text-right text-xs text-slate-600 tabular-nums whitespace-nowrap ${
-                          sortKey === 'avgSecPts' ? 'bg-amber-50/50 font-bold text-slate-950' : ''
-                        }`}
-                      >
-                        {row.avgSecPts !== null ? row.avgSecPts.toFixed(2) : '—'}
-                      </td>
-                      <td
-                        className={`py-2.5 px-2 text-right whitespace-nowrap ${
-                          sortKey === 'sectionWins' ? 'bg-amber-50/50' : ''
-                        }`}
-                      >
-                        {row.sectionWins > 0 ? (
-                          <span className="inline-flex items-center text-xs font-bold px-1.5 py-0.5 rounded bg-emerald-100 text-emerald-800">
-                            {row.sectionWins}
-                          </span>
-                        ) : (
-                          <span className="text-xs text-slate-400">0</span>
-                        )}
-                      </td>
-                      <td
-                        className={`py-2.5 px-2 text-right text-xs font-medium text-indigo-700 tabular-nums whitespace-nowrap ${
-                          sortKey === 'avgPegRank' ? 'bg-amber-50/50 font-bold text-indigo-900' : ''
-                        }`}
-                      >
-                        {row.avgPegRank !== null ? `#${row.avgPegRank.toFixed(1)}` : '—'}
-                      </td>
-                      <td
-                        className={`py-2.5 pl-2 pr-3 text-right text-xs text-slate-500 tabular-nums ${
-                          sortKey === 'matches' ? 'bg-amber-50/50 font-bold text-slate-950' : ''
-                        }`}
-                      >
-                        {row.matches}
-                      </td>
-                    </tr>
-                  ))}
+                          {onlySub && row.subbedForNames.length > 0 && (
+                            <div className="text-[11px] font-normal text-amber-700">
+                              Sub for {row.subbedForNames.join(', ')}
+                            </div>
+                          )}
+                        </td>
+                        <td
+                          className={`py-2.5 px-2 text-right font-bold text-slate-950 tabular-nums whitespace-nowrap ${
+                            sortKey === 'totalOz' ? 'bg-amber-50/50' : ''
+                          }`}
+                        >
+                          {formatWeight(row.totalOz)}
+                        </td>
+                        <td
+                          className={`py-2.5 px-2 text-right text-xs font-medium text-slate-700 tabular-nums whitespace-nowrap ${
+                            sortKey === 'avgOz' ? 'bg-amber-50/50 font-bold text-slate-950' : ''
+                          }`}
+                        >
+                          {formatWeight(row.avgOz)}
+                        </td>
+                        <td
+                          className={`py-2.5 px-2 text-right text-xs text-slate-600 tabular-nums whitespace-nowrap ${
+                            sortKey === 'bestOz' ? 'bg-amber-50/50 font-bold text-slate-950' : ''
+                          }`}
+                        >
+                          {formatWeight(row.bestOz)}
+                        </td>
+                        <td
+                          className={`py-2.5 px-2 text-right text-xs text-slate-600 tabular-nums whitespace-nowrap ${
+                            sortKey === 'avgSecPts' ? 'bg-amber-50/50 font-bold text-slate-950' : ''
+                          }`}
+                        >
+                          {row.avgSecPts !== null ? row.avgSecPts.toFixed(2) : '—'}
+                        </td>
+                        <td
+                          className={`py-2.5 px-2 text-right whitespace-nowrap ${
+                            sortKey === 'sectionWins' ? 'bg-amber-50/50' : ''
+                          }`}
+                        >
+                          {row.sectionWins > 0 ? (
+                            <span className="inline-flex items-center text-xs font-bold px-1.5 py-0.5 rounded bg-emerald-100 text-emerald-800">
+                              {row.sectionWins}
+                            </span>
+                          ) : (
+                            <span className="text-xs text-slate-400">0</span>
+                          )}
+                        </td>
+                        <td
+                          className={`py-2.5 px-2 text-right text-xs font-medium text-indigo-700 tabular-nums whitespace-nowrap ${
+                            sortKey === 'avgPegRank' ? 'bg-amber-50/50 font-bold text-indigo-900' : ''
+                          }`}
+                        >
+                          {row.avgPegRank !== null ? `#${row.avgPegRank.toFixed(1)}` : '—'}
+                        </td>
+                        <td
+                          className={`py-2.5 pl-2 pr-3 text-right text-xs text-slate-500 tabular-nums ${
+                            sortKey === 'matches' ? 'bg-amber-50/50 font-bold text-slate-950' : ''
+                          }`}
+                        >
+                          {row.matches}
+                        </td>
+                      </tr>
+                    );
+                  })}
                 </tbody>
               </table>
             </div>
@@ -620,15 +657,19 @@ export function AnglersPage({ selectedSeason }: AnglersPageProps) {
                 <div className="flex items-center gap-1.5 text-xs text-amber-400 font-semibold">
                   <Users className="w-3.5 h-3.5" />
                   <span>
-                    {selectedAngler.angler.is_guest ? 'Substitute / Guest' : 'League Angler'}
+                    {selectedIsOnlySub ? 'Substitute / Guest' : 'League Angler'}
                   </span>
                 </div>
                 <h3 className="text-lg font-bold mt-0.5">{selectedAngler.angler.name}</h3>
-                {selectedAngler.subbedForNames.length > 0 && (
+                {selectedPartnerName ? (
+                  <p className="text-xs text-slate-300 mt-0.5">
+                    Partner: <strong className="text-white">{selectedPartnerName}</strong>
+                  </p>
+                ) : selectedIsOnlySub && selectedAngler.subbedForNames.length > 0 ? (
                   <p className="text-xs text-amber-300 mt-0.5">
                     Subbed for {selectedAngler.subbedForNames.join(', ')}
                   </p>
-                )}
+                ) : null}
               </div>
               <button
                 type="button"

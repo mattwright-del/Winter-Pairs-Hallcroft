@@ -808,22 +808,22 @@ export function AnglersPage({ selectedSeason }: AnglersPageProps) {
                         )}
                       </div>
 
-                      {/* Grouped Peg + Ranks Bubble */}
-                      <div className="mt-1.5 inline-flex flex-wrap items-center gap-x-2 gap-y-1 px-2.5 py-1.5 rounded-xl bg-slate-50 border border-slate-200/90">
+                      {/* Uniform Grouped Peg + Bottom-Line Ranks Bubble */}
+                      <div className="mt-1.5 w-full flex flex-col items-start gap-1.5 px-2.5 py-2 rounded-xl bg-slate-50 border border-slate-200/90">
                         <span className="text-xs font-medium text-slate-700 whitespace-nowrap">
                           {res.peg
                             ? `${res.peg.lake} — Peg ${res.peg.peg_number}`
                             : 'No peg recorded'}
                         </span>
                         {masterInfo && (
-                          <span className="inline-flex items-center gap-1 shrink-0">
+                          <div className="flex items-center gap-1.5">
                             <span className="text-[10px] font-semibold px-1.5 py-0.5 rounded-md bg-indigo-100/80 text-indigo-800 whitespace-nowrap">
                               Overall #{masterInfo.masterRank}
                             </span>
                             <span className="text-[10px] font-semibold px-1.5 py-0.5 rounded-md bg-white border border-slate-200 text-slate-700 whitespace-nowrap">
                               Zone #{masterInfo.zoneRank}
                             </span>
-                          </span>
+                          </div>
                         )}
                       </div>
                     </div>

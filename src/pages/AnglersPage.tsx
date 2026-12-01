@@ -40,6 +40,18 @@ const SORT_OPTIONS: { key: SortKey; tableLabel: string; pillLabel: string }[] = 
   { key: 'matches', tableLabel: 'Rds', pillLabel: 'Rounds' },
 ];
 
+function statCellClass(isActive: boolean): string {
+  return `rounded-lg py-1 px-0.5 transition ${
+    isActive ? 'bg-amber-100/90 ring-1 ring-amber-300' : ''
+  }`;
+}
+
+function statLabelClass(isActive: boolean): string {
+  return `text-[9.5px] uppercase tracking-tight whitespace-nowrap ${
+    isActive ? 'text-amber-900 font-bold' : 'text-slate-400 font-semibold'
+  }`;
+}
+
 export function AnglersPage({ selectedSeason }: AnglersPageProps) {
   const [results, setResults] = useState<MatchResult[]>([]);
   const [pegs, setPegs] = useState<Peg[]>([]);
@@ -243,7 +255,7 @@ export function AnglersPage({ selectedSeason }: AnglersPageProps) {
                 onClick={() => handleSort(key)}
                 className={`shrink-0 inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg text-xs font-semibold transition ${
                   active
-                    ? 'bg-slate-900 text-white shadow-xs'
+                    ? 'bg-slate-900 text-white shadow-sm'
                     : 'bg-white text-slate-600 border border-slate-200 hover:bg-slate-100'
                 }`}
               >
@@ -277,12 +289,14 @@ export function AnglersPage({ selectedSeason }: AnglersPageProps) {
           </div>
         ) : (
           <>
-            {/* Mobile Card List (Full-Width Name + 3x2 Stats Grid + Side Total Box) */}
+            {/* Mobile Card List (Full-Width Name + Highlighted 3x2 Stat Grid + Side Total Box) */}
             <div className="sm:hidden divide-y divide-slate-100">
               {filteredAndSorted.map((row, idx) => {
                 const formattedSecPts = Number.isInteger(row.totalSecPts)
                   ? row.totalSecPts
                   : row.totalSecPts.toFixed(1);
+                const isTotalActive = sortKey === 'totalOz';
+                const isRoundsActive = sortKey === 'matches';
 
                 return (
                   <button
@@ -317,54 +331,95 @@ export function AnglersPage({ selectedSeason }: AnglersPageProps) {
 
                     {/* Bottom Split: 3x2 Stat Grid (Left) + Total Box (Right) */}
                     <div className="flex items-stretch gap-2">
-                      <div className="flex-1 bg-slate-50/90 rounded-xl px-1.5 py-2 border border-slate-200/80 grid grid-cols-[1fr_1fr_1.3fr] gap-x-1 gap-y-2 text-center">
-                        <div>
-                          <div className="text-[9.5px] uppercase tracking-tight text-slate-400 font-semibold whitespace-nowrap">
+                      <div className="flex-1 bg-slate-50/90 rounded-xl p-1.5 border border-slate-200/80 grid grid-cols-[1fr_1fr_1.3fr] gap-1 text-center">
+                        <div className={statCellClass(sortKey === 'avgOz')}>
+                          <div className={statLabelClass(sortKey === 'avgOz')}>
                             Avg Wt
                           </div>
-                          <div className="text-[11px] font-semibold text-slate-700 tabular-nums whitespace-nowrap">
+                          <div
+                            className={`text-[11px] tabular-nums whitespace-nowrap ${
+                              sortKey === 'avgOz'
+                                ? 'font-extrabold text-slate-950'
+                                : 'font-semibold text-slate-700'
+                            }`}
+                          >
                             {formatWeight(row.avgOz)}
                           </div>
                         </div>
-                        <div>
-                          <div className="text-[9.5px] uppercase tracking-tight text-slate-400 font-semibold whitespace-nowrap">
+
+                        <div className={statCellClass(sortKey === 'bestOz')}>
+                          <div className={statLabelClass(sortKey === 'bestOz')}>
                             Best Wt
                           </div>
-                          <div className="text-[11px] font-semibold text-slate-700 tabular-nums whitespace-nowrap">
+                          <div
+                            className={`text-[11px] tabular-nums whitespace-nowrap ${
+                              sortKey === 'bestOz'
+                                ? 'font-extrabold text-slate-950'
+                                : 'font-semibold text-slate-700'
+                            }`}
+                          >
                             {formatWeight(row.bestOz)}
                           </div>
                         </div>
-                        <div>
-                          <div className="text-[9.5px] uppercase tracking-tight text-slate-400 font-semibold whitespace-nowrap">
+
+                        <div className={statCellClass(sortKey === 'avgPegRank')}>
+                          <div className={statLabelClass(sortKey === 'avgPegRank')}>
                             Avg Peg Rank
                           </div>
-                          <div className="text-[11px] font-bold text-indigo-700 tabular-nums whitespace-nowrap">
+                          <div
+                            className={`text-[11px] tabular-nums whitespace-nowrap ${
+                              sortKey === 'avgPegRank'
+                                ? 'font-extrabold text-indigo-900'
+                                : 'font-bold text-indigo-700'
+                            }`}
+                          >
                             {row.avgPegRank !== null ? `#${row.avgPegRank.toFixed(1)}` : '—'}
                           </div>
                         </div>
-                        <div>
-                          <div className="text-[9.5px] uppercase tracking-tight text-slate-400 font-semibold whitespace-nowrap">
+
+                        <div className={statCellClass(sortKey === 'totalSecPts')}>
+                          <div className={statLabelClass(sortKey === 'totalSecPts')}>
                             Sec Pts
                           </div>
-                          <div className="text-[11px] font-bold text-slate-800 tabular-nums whitespace-nowrap">
+                          <div
+                            className={`text-[11px] tabular-nums whitespace-nowrap ${
+                              sortKey === 'totalSecPts'
+                                ? 'font-extrabold text-slate-950'
+                                : 'font-bold text-slate-800'
+                            }`}
+                          >
                             {formattedSecPts}
                           </div>
                         </div>
-                        <div>
-                          <div className="text-[9.5px] uppercase tracking-tight text-slate-400 font-semibold whitespace-nowrap">
+
+                        <div className={statCellClass(sortKey === 'avgSecPts')}>
+                          <div className={statLabelClass(sortKey === 'avgSecPts')}>
                             Avg Sec
                           </div>
-                          <div className="text-[11px] font-semibold text-slate-700 tabular-nums whitespace-nowrap">
+                          <div
+                            className={`text-[11px] tabular-nums whitespace-nowrap ${
+                              sortKey === 'avgSecPts'
+                                ? 'font-extrabold text-slate-950'
+                                : 'font-semibold text-slate-700'
+                            }`}
+                          >
                             {row.avgSecPts !== null ? row.avgSecPts.toFixed(2) : '—'}
                           </div>
                         </div>
-                        <div>
-                          <div className="text-[9.5px] uppercase tracking-tight text-slate-400 font-semibold whitespace-nowrap">
+
+                        <div className={statCellClass(sortKey === 'sectionWins')}>
+                          <div className={statLabelClass(sortKey === 'sectionWins')}>
                             Sec Wins
                           </div>
                           <div
-                            className={`text-[11px] font-bold tabular-nums whitespace-nowrap ${
-                              row.sectionWins > 0 ? 'text-emerald-700' : 'text-slate-400'
+                            className={`text-[11px] tabular-nums whitespace-nowrap ${
+                              sortKey === 'sectionWins'
+                                ? row.sectionWins > 0
+                                  ? 'font-extrabold text-emerald-900'
+                                  : 'font-extrabold text-slate-800'
+                                : row.sectionWins > 0
+                                  ? 'font-bold text-emerald-700'
+                                  : 'font-bold text-slate-400'
                             }`}
                           >
                             {row.sectionWins}
@@ -372,14 +427,32 @@ export function AnglersPage({ selectedSeason }: AnglersPageProps) {
                         </div>
                       </div>
 
-                      <div className="w-[88px] shrink-0 bg-slate-100/90 rounded-xl px-1.5 py-2 border border-slate-200 flex flex-col items-center justify-center text-center">
-                        <div className="text-[10px] uppercase tracking-wider text-slate-500 font-bold">
+                      <div
+                        className={`w-[88px] shrink-0 rounded-xl px-1.5 py-2 border flex flex-col items-center justify-center text-center transition ${
+                          isTotalActive
+                            ? 'bg-amber-100/90 border-amber-300 ring-1 ring-amber-300'
+                            : 'bg-slate-100/90 border-slate-200'
+                        }`}
+                      >
+                        <div
+                          className={`text-[10px] uppercase tracking-wider font-bold ${
+                            isTotalActive ? 'text-amber-900' : 'text-slate-500'
+                          }`}
+                        >
                           Total
                         </div>
                         <div className="text-xs font-extrabold text-slate-950 tabular-nums whitespace-nowrap mt-0.5">
                           {formatWeight(row.totalOz)}
                         </div>
-                        <div className="text-[10px] text-slate-400 font-medium tabular-nums mt-0.5">
+                        <div
+                          className={`text-[10px] tabular-nums mt-0.5 ${
+                            isRoundsActive
+                              ? 'px-1.5 py-0.5 rounded-md bg-amber-100 ring-1 ring-amber-300 text-amber-950 font-bold'
+                              : isTotalActive
+                                ? 'text-amber-800/80 font-medium'
+                                : 'text-slate-400 font-medium'
+                          }`}
+                        >
                           {row.matches} {row.matches === 1 ? 'rd' : 'rds'}
                         </div>
                       </div>
@@ -396,22 +469,33 @@ export function AnglersPage({ selectedSeason }: AnglersPageProps) {
                   <tr className="bg-slate-50 border-b border-slate-200 text-[11px] uppercase tracking-wider text-slate-500">
                     <th className="py-2.5 pl-3 pr-2 w-8">#</th>
                     <th className="py-2.5 px-2 sticky left-0 bg-slate-50 z-10">Angler</th>
-                    {SORT_OPTIONS.map(({ key, tableLabel }) => (
-                      <th
-                        key={key}
-                        onClick={() => handleSort(key)}
-                        className="py-2.5 px-2 text-right whitespace-nowrap cursor-pointer select-none hover:text-slate-900"
-                      >
-                        <span className="inline-flex items-center gap-0.5 justify-end">
-                          {tableLabel}
-                          <ArrowUpDown
-                            className={`w-3 h-3 ${
-                              sortKey === key ? 'text-slate-900' : 'text-slate-300'
-                            }`}
-                          />
-                        </span>
-                      </th>
-                    ))}
+                    {SORT_OPTIONS.map(({ key, tableLabel }) => {
+                      const active = sortKey === key;
+                      return (
+                        <th
+                          key={key}
+                          onClick={() => handleSort(key)}
+                          className={`py-2.5 px-2 text-right whitespace-nowrap cursor-pointer select-none transition ${
+                            active
+                              ? 'bg-amber-50 text-slate-950 font-bold'
+                              : 'hover:text-slate-900'
+                          }`}
+                        >
+                          <span className="inline-flex items-center gap-0.5 justify-end">
+                            {tableLabel}
+                            {active ? (
+                              sortAsc ? (
+                                <ArrowUp className="w-3 h-3 text-amber-600" />
+                              ) : (
+                                <ArrowDown className="w-3 h-3 text-amber-600" />
+                              )
+                            ) : (
+                              <ArrowUpDown className="w-3 h-3 text-slate-300" />
+                            )}
+                          </span>
+                        </th>
+                      );
+                    })}
                   </tr>
                 </thead>
                 <tbody className="divide-y divide-slate-100 text-sm">
@@ -439,24 +523,48 @@ export function AnglersPage({ selectedSeason }: AnglersPageProps) {
                           </div>
                         )}
                       </td>
-                      <td className="py-2.5 px-2 text-right font-bold text-slate-950 tabular-nums whitespace-nowrap">
+                      <td
+                        className={`py-2.5 px-2 text-right font-bold text-slate-950 tabular-nums whitespace-nowrap ${
+                          sortKey === 'totalOz' ? 'bg-amber-50/50' : ''
+                        }`}
+                      >
                         {formatWeight(row.totalOz)}
                       </td>
-                      <td className="py-2.5 px-2 text-right text-xs font-medium text-slate-700 tabular-nums whitespace-nowrap">
+                      <td
+                        className={`py-2.5 px-2 text-right text-xs font-medium text-slate-700 tabular-nums whitespace-nowrap ${
+                          sortKey === 'avgOz' ? 'bg-amber-50/50 font-bold text-slate-950' : ''
+                        }`}
+                      >
                         {formatWeight(row.avgOz)}
                       </td>
-                      <td className="py-2.5 px-2 text-right text-xs text-slate-600 tabular-nums whitespace-nowrap">
+                      <td
+                        className={`py-2.5 px-2 text-right text-xs text-slate-600 tabular-nums whitespace-nowrap ${
+                          sortKey === 'bestOz' ? 'bg-amber-50/50 font-bold text-slate-950' : ''
+                        }`}
+                      >
                         {formatWeight(row.bestOz)}
                       </td>
-                      <td className="py-2.5 px-2 text-right font-semibold text-slate-800 tabular-nums whitespace-nowrap">
+                      <td
+                        className={`py-2.5 px-2 text-right font-semibold text-slate-800 tabular-nums whitespace-nowrap ${
+                          sortKey === 'totalSecPts' ? 'bg-amber-50/50 font-bold text-slate-950' : ''
+                        }`}
+                      >
                         {Number.isInteger(row.totalSecPts)
                           ? row.totalSecPts
                           : row.totalSecPts.toFixed(1)}
                       </td>
-                      <td className="py-2.5 px-2 text-right text-xs text-slate-600 tabular-nums whitespace-nowrap">
+                      <td
+                        className={`py-2.5 px-2 text-right text-xs text-slate-600 tabular-nums whitespace-nowrap ${
+                          sortKey === 'avgSecPts' ? 'bg-amber-50/50 font-bold text-slate-950' : ''
+                        }`}
+                      >
                         {row.avgSecPts !== null ? row.avgSecPts.toFixed(2) : '—'}
                       </td>
-                      <td className="py-2.5 px-2 text-right whitespace-nowrap">
+                      <td
+                        className={`py-2.5 px-2 text-right whitespace-nowrap ${
+                          sortKey === 'sectionWins' ? 'bg-amber-50/50' : ''
+                        }`}
+                      >
                         {row.sectionWins > 0 ? (
                           <span className="inline-flex items-center text-xs font-bold px-1.5 py-0.5 rounded bg-emerald-100 text-emerald-800">
                             {row.sectionWins}
@@ -465,10 +573,18 @@ export function AnglersPage({ selectedSeason }: AnglersPageProps) {
                           <span className="text-xs text-slate-400">0</span>
                         )}
                       </td>
-                      <td className="py-2.5 px-2 text-right text-xs font-medium text-indigo-700 tabular-nums whitespace-nowrap">
+                      <td
+                        className={`py-2.5 px-2 text-right text-xs font-medium text-indigo-700 tabular-nums whitespace-nowrap ${
+                          sortKey === 'avgPegRank' ? 'bg-amber-50/50 font-bold text-indigo-900' : ''
+                        }`}
+                      >
                         {row.avgPegRank !== null ? `#${row.avgPegRank.toFixed(1)}` : '—'}
                       </td>
-                      <td className="py-2.5 pl-2 pr-3 text-right text-xs text-slate-500 tabular-nums">
+                      <td
+                        className={`py-2.5 pl-2 pr-3 text-right text-xs text-slate-500 tabular-nums ${
+                          sortKey === 'matches' ? 'bg-amber-50/50 font-bold text-slate-950' : ''
+                        }`}
+                      >
                         {row.matches}
                       </td>
                     </tr>

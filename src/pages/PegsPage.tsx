@@ -21,8 +21,8 @@ type SortKey =
 const LOWEST_FIRST_KEYS: SortKey[] = ['sort_order', 'avgSectionPos'];
 
 const SORT_OPTIONS: { key: SortKey; tableLabel: string; pillLabel: string }[] = [
-  { key: 'avgOz', tableLabel: 'Avg Wt', pillLabel: 'Avg Wt' },
   { key: 'totalOz', tableLabel: 'Total Wt', pillLabel: 'Total Wt' },
+  { key: 'avgOz', tableLabel: 'Avg Wt', pillLabel: 'Avg Wt' },
   { key: 'bestOz', tableLabel: 'Best', pillLabel: 'Best Wt' },
   { key: 'avgSectionPos', tableLabel: 'Avg Sec', pillLabel: 'Avg Sec' },
   { key: 'sectionWins', tableLabel: 'Sec W', pillLabel: 'Sec Wins' },
@@ -91,9 +91,16 @@ export function PegsPage({ selectedSeason }: PegsPageProps) {
   const [results, setResults] = useState<MatchResult[]>([]);
   const [loading, setLoading] = useState(true);
   const [lakeFilter, setLakeFilter] = useState<string>('ALL');
-  const [sortKey, setSortKey] = useState<SortKey>('avgOz');
+  const [sortKey, setSortKey] = useState<SortKey>(() =>
+    selectedSeason === 'ALL' ? 'totalOz' : 'avgOz'
+  );
   const [sortAsc, setSortAsc] = useState(false);
   const [selectedPeg, setSelectedPeg] = useState<PegStatRow | null>(null);
+
+  useEffect(() => {
+    setSortKey(selectedSeason === 'ALL' ? 'totalOz' : 'avgOz');
+    setSortAsc(false);
+  }, [selectedSeason]);
 
   useEffect(() => {
     async function loadPegData() {
@@ -176,6 +183,7 @@ export function PegsPage({ selectedSeason }: PegsPageProps) {
       const diff = valA - valB;
       if (Math.abs(diff) > 0.0001) return sortAsc ? diff : -diff;
       if (b.totalOz !== a.totalOz) return b.totalOz - a.totalOz;
+      if (Math.abs(b.exactAvgOz - a.exactAvgOz) > 0.0001) return b.exactAvgOz - a.exactAvgOz;
       return (a.avgSectionPos ?? 999) - (b.avgSectionPos ?? 999) || a.peg.sort_order - b.peg.sort_order;
     });
   }, [visiblePegStats, activeLakeFilter, sortKey, sortAsc]);
@@ -247,7 +255,9 @@ export function PegsPage({ selectedSeason }: PegsPageProps) {
             Hallcroft Peg Rankings &amp; Form Guide
           </h2>
           <p className="text-[11px] text-slate-500 hidden sm:block">
-            Ranked by weight • Tap any column header to re-rank • Tap a peg for full history
+            {selectedSeason === 'ALL'
+              ? 'Ranked by total weight • Tap any column header to re-rank • Tap a peg for full history'
+              : 'Ranked by average weight • Tap any column header to re-rank • Tap a peg for full history'}
           </p>
           <p className="text-[11px] text-slate-500 sm:hidden">
             Sort by stat below • Tap any peg for full history
@@ -286,6 +296,17 @@ export function PegsPage({ selectedSeason }: PegsPageProps) {
           {filteredAndSorted.map((row, idx) => {
             const displayRank = idx + 1;
             const theme = getLakeTheme(row.peg.lake);
+            const showTotalPrimary =
+              sortKey === 'totalOz' ||
+              (sortKey !== 'avgOz' && sortKey !== 'bestOz' && selectedSeason === 'ALL');
+            const primaryWeightOz =
+              sortKey === 'bestOz'
+                ? row.bestOz
+                : showTotalPrimary
+                  ? row.totalOz
+                  : row.avgOz;
+            const primaryWeightLabel =
+              sortKey === 'bestOz' ? 'best' : showTotalPrimary ? 'total' : 'avg';
 
             return (
               <button
@@ -294,7 +315,7 @@ export function PegsPage({ selectedSeason }: PegsPageProps) {
                 onClick={() => setSelectedPeg(row)}
                 className={`w-full text-left px-3.5 py-3 hover:bg-amber-50/60 active:bg-amber-50 transition space-y-2.5 ${theme.rowBorder}`}
               >
-                {/* Top Row: Rank, Peg & Lake Pill, Primary Avg Weight */}
+                {/* Top Row: Rank, Peg & Lake Pill, Primary Weight */}
                 <div className="flex items-start justify-between gap-3">
                   <div className="flex items-center gap-2.5 min-w-0">
                     {row.timesFished > 0 ? (
@@ -330,10 +351,10 @@ export function PegsPage({ selectedSeason }: PegsPageProps) {
 
                   <div className="text-right shrink-0">
                     <div className="text-sm font-extrabold text-slate-950 tabular-nums">
-                      {row.timesFished > 0 ? formatWeight(row.avgOz) : '—'}
+                      {row.timesFished > 0 ? formatWeight(primaryWeightOz) : '—'}
                     </div>
                     <div className="text-[11px] text-slate-400 font-medium tabular-nums">
-                      avg • {row.timesFished} fished
+                      {primaryWeightLabel} • {row.timesFished} fished
                     </div>
                   </div>
                 </div>

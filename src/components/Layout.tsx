@@ -54,7 +54,10 @@ export function Layout({
   ];
 
   return (
-    <div className="min-h-screen bg-slate-100 text-slate-900 flex flex-col pb-20">
+    <div
+      className="min-h-screen bg-slate-100 text-slate-900 flex flex-col"
+      style={{ paddingBottom: 'calc(5rem + env(safe-area-inset-bottom))' }}
+    >
       {/* Top Header */}
       <header className="sticky top-0 z-30 bg-slate-900 text-white border-b border-slate-800 shadow-sm">
         <div className="max-w-5xl mx-auto px-4 py-3 flex items-center justify-between gap-2">
@@ -106,7 +109,10 @@ export function Layout({
       </main>
 
       {/* Mobile Bottom Navigation */}
-      <nav className="fixed bottom-0 inset-x-0 z-30 bg-white border-t border-slate-200 shadow-lg">
+      <nav
+        className="fixed bottom-0 inset-x-0 z-30 bg-white border-t border-slate-200 shadow-lg"
+        style={{ paddingBottom: 'env(safe-area-inset-bottom)' }}
+      >
         <div className="max-w-5xl mx-auto flex items-stretch justify-around">
           {navItems.map(({ to, label, icon: Icon, seasonOnly }) => {
             const isDisabled = isAllTime && seasonOnly;

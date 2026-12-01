@@ -131,7 +131,7 @@ export function RoundsPage({ seasons, selectedSeason }: RoundsPageProps) {
       setSelectedMatchId((prev) =>
         prev && typedMatches.some((m) => m.id === prev)
           ? prev
-          : typedMatches[typedMatches.length - 1].id
+          : typedMatches[0].id
       );
     } else {
       setSelectedMatchId(null);
@@ -702,7 +702,103 @@ export function RoundsPage({ seasons, selectedSeason }: RoundsPageProps) {
 
           {viewMode === 'pairs' ? (
             <div className="bg-white rounded-2xl border border-slate-200 shadow-sm overflow-hidden">
-              <div className="overflow-x-auto">
+              {/* Mobile Card List (Zero Horizontal Scroll) */}
+              <div className="sm:hidden divide-y divide-slate-100">
+                {pairRoundResults.map((row) => {
+                  const isPaidOnDay = row.rank <= 4 && row.totalOz > 0;
+                  const a1Name = row.pair.angler_1?.name;
+                  const a2Name = row.pair.angler_2?.name;
+
+                  return (
+                    <div
+                      key={row.pair.id}
+                      className={`px-3.5 py-3 space-y-2 ${
+                        isPaidOnDay ? 'bg-amber-50/40' : 'bg-white'
+                      }`}
+                    >
+                      <div className="flex items-start justify-between gap-2.5">
+                        <div className="flex items-start gap-2.5 min-w-0">
+                          <span
+                            className={`mt-0.5 inline-flex items-center justify-center w-6 h-6 rounded-full text-xs font-bold shrink-0 ${
+                              row.rank === 1
+                                ? 'bg-amber-400 text-slate-950'
+                                : isPaidOnDay
+                                  ? 'bg-emerald-100 text-emerald-800'
+                                  : 'bg-slate-100 text-slate-600'
+                            }`}
+                          >
+                            {row.rank}
+                          </span>
+                          <div className="min-w-0">
+                            <div className="flex items-center gap-1.5 flex-wrap font-bold text-sm text-slate-900 leading-snug">
+                              {a1Name && a2Name ? (
+                                <>
+                                  <span>{a1Name}</span>
+                                  {row.a1HadSub && (
+                                    <span className="text-[10px] font-bold px-1.5 py-0.5 rounded bg-amber-100 text-amber-800">
+                                      SUB
+                                    </span>
+                                  )}
+                                  <span>&amp; {a2Name}</span>
+                                  {row.a2HadSub && (
+                                    <span className="text-[10px] font-bold px-1.5 py-0.5 rounded bg-amber-100 text-amber-800">
+                                      SUB
+                                    </span>
+                                  )}
+                                </>
+                              ) : (
+                                <span>{row.pair.pair_name}</span>
+                              )}
+                              {isPaidOnDay && (
+                                <Trophy className="w-3.5 h-3.5 text-amber-500 shrink-0" />
+                              )}
+                            </div>
+                          </div>
+                        </div>
+
+                        <div className="text-right shrink-0">
+                          <div className="text-sm font-extrabold text-slate-950 tabular-nums">
+                            {formatWeight(row.totalOz)}
+                          </div>
+                        </div>
+                      </div>
+
+                      {row.results.length > 0 && (
+                        <div className="bg-slate-50 rounded-xl p-2 border border-slate-100 divide-y divide-slate-200/60">
+                          {row.results.map((r) => (
+                            <div
+                              key={r.id}
+                              className="py-1 first:pt-0 last:pb-0 flex items-center justify-between gap-2 text-xs"
+                            >
+                              <div className="min-w-0 flex items-center gap-1.5 flex-wrap">
+                                <span className="font-medium text-slate-800 truncate">
+                                  {r.angler?.name ?? 'Angler'}
+                                </span>
+                                {r.is_substitute && (
+                                  <span className="text-[10px] font-bold px-1.5 py-0.5 rounded bg-amber-100 text-amber-800">
+                                    SUB
+                                  </span>
+                                )}
+                                {r.peg && (
+                                  <span className="text-[11px] text-slate-400">
+                                    • {r.peg.lake} {r.peg.peg_number}
+                                  </span>
+                                )}
+                              </div>
+                              <span className="font-semibold text-slate-700 tabular-nums shrink-0">
+                                {formatWeight(r.total_weight_oz, r.is_dnw)}
+                              </span>
+                            </div>
+                          ))}
+                        </div>
+                      )}
+                    </div>
+                  );
+                })}
+              </div>
+
+              {/* Desktop Full Table */}
+              <div className="hidden sm:block overflow-x-auto">
                 <table className="w-full text-left border-collapse">
                   <thead>
                     <tr className="bg-slate-50 border-b border-slate-200 text-[11px] uppercase tracking-wider text-slate-500">

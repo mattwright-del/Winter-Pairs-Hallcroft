@@ -111,7 +111,7 @@ export function AnglersPage({ selectedSeason }: AnglersPageProps) {
     setCustomMinRounds(null);
   }, [selectedSeason]);
 
-  // Load universal pegs + lightweight all-time results once for Master Peg Rank
+  // Load universal pegs + lightweight all-time results once for Overall & Zone Peg Ranks
   useEffect(() => {
     async function loadUniversalMasterData() {
       const [{ data: pegData }, { data: allResData }] = await Promise.all([
@@ -169,13 +169,13 @@ export function AnglersPage({ selectedSeason }: AnglersPageProps) {
     void loadSeasonResults();
   }, [selectedSeason]);
 
-  // Precompute universal Master & Zone Peg Ranks across all historical seasons
+  // Precompute universal Overall & Zone Peg Ranks across all historical seasons
   const masterPegMap = useMemo(
     () => calculateMasterPegRanks(allHistoricalResults, pegs),
     [allHistoricalResults, pegs]
   );
 
-  // Calculate angler stats and override avgPegRank with the universal Master Peg Rank average
+  // Calculate angler stats and override avgPegRank with the universal Overall Peg Rank average
   const anglerStats = useMemo(() => {
     const { anglerStats: rawAnglerStats } = calculateStats(results, pegs);
 
@@ -816,7 +816,7 @@ export function AnglersPage({ selectedSeason }: AnglersPageProps) {
                         {masterInfo && (
                           <span className="inline-flex items-center gap-1 shrink-0">
                             <span className="text-[10px] font-semibold px-1.5 py-0.5 rounded bg-indigo-50 text-indigo-700 whitespace-nowrap">
-                              Peg Rank #{masterInfo.masterRank}
+                              Overall #{masterInfo.masterRank}
                             </span>
                             <span className="text-[10px] font-semibold px-1.5 py-0.5 rounded bg-slate-100 text-slate-700 whitespace-nowrap">
                               Zone #{masterInfo.zoneRank}

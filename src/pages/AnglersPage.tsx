@@ -1,5 +1,14 @@
 import { useEffect, useMemo, useState } from 'react';
-import { Award, Search, Users, X, ArrowUpDown, ArrowUp, ArrowDown } from 'lucide-react';
+import {
+  Award,
+  Search,
+  Users,
+  X,
+  ArrowUpDown,
+  ArrowUp,
+  ArrowDown,
+  Filter,
+} from 'lucide-react';
 import { supabase } from '../lib/supabase';
 import { formatWeight } from '../lib/weights';
 import { calculateStats, formatOrdinal, type AnglerStatRow } from '../lib/stats';
@@ -37,9 +46,14 @@ export function AnglersPage({ selectedSeason }: AnglersPageProps) {
   const [pegs, setPegs] = useState<Peg[]>([]);
   const [loading, setLoading] = useState(true);
   const [search, setSearch] = useState('');
+  const [minRounds, setMinRounds] = useState<number>(1);
   const [sortKey, setSortKey] = useState<SortKey>('totalOz');
   const [sortAsc, setSortAsc] = useState(false);
   const [selectedAngler, setSelectedAngler] = useState<AnglerStatRow | null>(null);
+
+  useEffect(() => {
+    setMinRounds(1);
+  }, [selectedSeason]);
 
   useEffect(() => {
     async function loadData() {
@@ -87,15 +101,30 @@ export function AnglersPage({ selectedSeason }: AnglersPageProps) {
 
   const { anglerStats } = useMemo(() => calculateStats(results, pegs), [results, pegs]);
 
+  const maxRounds = useMemo(() => {
+    return anglerStats.reduce((max, row) => Math.max(max, row.matches), 1);
+  }, [anglerStats]);
+
+  const activeMinRounds = minRounds > maxRounds ? 1 : minRounds;
+
+  const roundFilterOptions = useMemo(() => {
+    const options: number[] = [];
+    for (let n = 2; n <= maxRounds; n++) {
+      options.push(n);
+    }
+    return options;
+  }, [maxRounds]);
+
   const filteredAndSorted = useMemo(() => {
     const q = search.trim().toLowerCase();
-    const filtered = q
-      ? anglerStats.filter(
-          (row) =>
-            row.angler.name.toLowerCase().includes(q) ||
-            row.subbedForNames.some((subName) => subName.toLowerCase().includes(q))
-        )
-      : anglerStats;
+    const filtered = anglerStats.filter((row) => {
+      if (row.matches < activeMinRounds) return false;
+      if (!q) return true;
+      return (
+        row.angler.name.toLowerCase().includes(q) ||
+        row.subbedForNames.some((subName) => subName.toLowerCase().includes(q))
+      );
+    });
 
     return [...filtered].sort((a, b) => {
       const valA = a[sortKey] ?? (sortAsc ? 9999 : -1);
@@ -104,7 +133,7 @@ export function AnglersPage({ selectedSeason }: AnglersPageProps) {
       if (Math.abs(diff) > 0.0001) return sortAsc ? diff : -diff;
       return b.totalOz - a.totalOz || a.angler.name.localeCompare(b.angler.name);
     });
-  }, [anglerStats, search, sortKey, sortAsc]);
+  }, [anglerStats, search, activeMinRounds, sortKey, sortAsc]);
 
   function handleSort(key: SortKey) {
     if (sortKey === key) {
@@ -123,32 +152,92 @@ export function AnglersPage({ selectedSeason }: AnglersPageProps) {
     );
   }
 
+  const isFiltered = activeMinRounds > 1 || search.trim().length > 0;
+
   return (
     <div className="space-y-4">
-      {/* Search Bar */}
-      <div className="relative">
-        <Search className="w-4 h-4 text-slate-400 absolute left-3.5 top-1/2 -translate-y-1/2" />
-        <input
-          type="text"
-          value={search}
-          onChange={(e) => setSearch(e.target.value)}
-          placeholder="Search angler name..."
-          className="w-full pl-10 pr-4 py-2.5 text-sm bg-white border border-slate-200 rounded-2xl shadow-sm focus:outline-none focus:ring-2 focus:ring-slate-900"
-        />
+      {/* Search + Minimum Rounds Filter Bar */}
+      <div className="flex items-center gap-2">
+        <div className="relative flex-1 min-w-0">
+          <Search className="w-4 h-4 text-slate-400 absolute left-3.5 top-1/2 -translate-y-1/2 pointer-events-none" />
+          <input
+            type="text"
+            value={search}
+            onChange={(e) => setSearch(e.target.value)}
+            placeholder="Search angler..."
+            className="w-full pl-10 pr-8 py-2.5 text-sm bg-white border border-slate-200 rounded-2xl shadow-sm focus:outline-none focus:ring-2 focus:ring-slate-900"
+          />
+          {search && (
+            <button
+              type="button"
+              onClick={() => setSearch('')}
+              aria-label="Clear search"
+              className="absolute right-2.5 top-1/2 -translate-y-1/2 p-1 text-slate-400 hover:text-slate-700"
+            >
+              <X className="w-3.5 h-3.5" />
+            </button>
+          )}
+        </div>
+
+        {maxRounds > 1 && (
+          <div className="relative shrink-0">
+            <Filter
+              className={`w-3.5 h-3.5 absolute left-3 top-1/2 -translate-y-1/2 pointer-events-none ${
+                activeMinRounds > 1 ? 'text-amber-400' : 'text-slate-400'
+              }`}
+            />
+            <select
+              aria-label="Minimum rounds fished"
+              value={activeMinRounds}
+              onChange={(e) => setMinRounds(Number(e.target.value))}
+              className={`pl-8 pr-3 py-2.5 text-xs sm:text-sm font-semibold rounded-2xl border shadow-sm focus:outline-none focus:ring-2 focus:ring-slate-900 transition cursor-pointer ${
+                activeMinRounds > 1
+                  ? 'bg-slate-900 text-white border-slate-900'
+                  : 'bg-white text-slate-700 border-slate-200 hover:bg-slate-50'
+              }`}
+            >
+              <option value={1} className="bg-white text-slate-900">
+                Min Rds: All
+              </option>
+              {roundFilterOptions.map((count) => (
+                <option key={count} value={count} className="bg-white text-slate-900">
+                  Min: {count}+ rds
+                </option>
+              ))}
+            </select>
+          </div>
+        )}
       </div>
 
       {/* Main Card Container */}
       <div className="bg-white rounded-2xl border border-slate-200 shadow-sm overflow-hidden">
-        <div className="px-4 py-3 border-b border-slate-100">
-          <h2 className="font-bold text-slate-900 text-sm sm:text-base">
-            Individual Angler Stats ({filteredAndSorted.length})
-          </h2>
-          <p className="text-[11px] text-slate-500 hidden sm:block">
-            Tap any column to sort (Weight, Sec Pts, Avg Peg Rank) • Tap an angler for full history
-          </p>
-          <p className="text-[11px] text-slate-500 sm:hidden">
-            Sort by stat below • Tap any angler for full history
-          </p>
+        <div className="px-4 py-3 border-b border-slate-100 flex items-center justify-between gap-2">
+          <div>
+            <h2 className="font-bold text-slate-900 text-sm sm:text-base">
+              Individual Angler Stats (
+              {isFiltered
+                ? `${filteredAndSorted.length} of ${anglerStats.length}`
+                : filteredAndSorted.length}
+              )
+            </h2>
+            <p className="text-[11px] text-slate-500 hidden sm:block">
+              Tap any column to sort (Weight, Sec Pts, Avg Peg Rank) • Tap an angler for full history
+            </p>
+            <p className="text-[11px] text-slate-500 sm:hidden">
+              Sort by stat below • Tap any angler for full history
+            </p>
+          </div>
+
+          {activeMinRounds > 1 && (
+            <button
+              type="button"
+              onClick={() => setMinRounds(1)}
+              className="shrink-0 inline-flex items-center gap-1 px-2.5 py-1 rounded-full text-[11px] font-semibold bg-amber-100 text-amber-900 hover:bg-amber-200 transition"
+            >
+              <span>{activeMinRounds}+ rds</span>
+              <X className="w-3 h-3" />
+            </button>
+          )}
         </div>
 
         {/* Mobile Sort Pills */}
@@ -179,7 +268,21 @@ export function AnglersPage({ selectedSeason }: AnglersPageProps) {
         </div>
 
         {filteredAndSorted.length === 0 ? (
-          <div className="p-8 text-center text-sm text-slate-500">No anglers found.</div>
+          <div className="p-8 text-center space-y-2">
+            <p className="text-sm text-slate-500">No anglers match your current filters.</p>
+            {isFiltered && (
+              <button
+                type="button"
+                onClick={() => {
+                  setSearch('');
+                  setMinRounds(1);
+                }}
+                className="text-xs font-semibold text-slate-900 underline hover:text-slate-700"
+              >
+                Reset filters
+              </button>
+            )}
+          </div>
         ) : (
           <>
             {/* Mobile Card List (Full-Width Name + 3x2 Stats Grid + Side Total Box) */}

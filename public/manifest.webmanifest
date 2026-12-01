@@ -1,0 +1,25 @@
+{
+  "name": "Hallcroft Winter Pairs",
+  "short_name": "Winter Pairs",
+  "description": "Hallcroft Winter Pairs League Tables, Rounds, Angler Stats & Peg Form Guide",
+  "start_url": "/",
+  "scope": "/",
+  "display": "standalone",
+  "orientation": "portrait",
+  "background_color": "#0f172a",
+  "theme_color": "#0f172a",
+  "icons": [
+    {
+      "src": "/fwp.jpeg",
+      "sizes": "192x192",
+      "type": "image/jpeg",
+      "purpose": "any"
+    },
+    {
+      "src": "/fwp.jpeg",
+      "sizes": "512x512",
+      "type": "image/jpeg",
+      "purpose": "any"
+    }
+  ]
+}

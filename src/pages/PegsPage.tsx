@@ -91,14 +91,12 @@ export function PegsPage({ selectedSeason }: PegsPageProps) {
   const [results, setResults] = useState<MatchResult[]>([]);
   const [loading, setLoading] = useState(true);
   const [lakeFilter, setLakeFilter] = useState<string>('ALL');
-  const [sortKey, setSortKey] = useState<SortKey>(() =>
-    selectedSeason === 'ALL' ? 'totalOz' : 'avgOz'
-  );
+  const [sortKey, setSortKey] = useState<SortKey>('totalOz');
   const [sortAsc, setSortAsc] = useState(false);
   const [selectedPeg, setSelectedPeg] = useState<PegStatRow | null>(null);
 
   useEffect(() => {
-    setSortKey(selectedSeason === 'ALL' ? 'totalOz' : 'avgOz');
+    setSortKey('totalOz');
     setSortAsc(false);
   }, [selectedSeason]);
 
@@ -255,9 +253,7 @@ export function PegsPage({ selectedSeason }: PegsPageProps) {
             Hallcroft Peg Rankings &amp; Form Guide
           </h2>
           <p className="text-[11px] text-slate-500 hidden sm:block">
-            {selectedSeason === 'ALL'
-              ? 'Ranked by total weight • Tap any column header to re-rank • Tap a peg for full history'
-              : 'Ranked by average weight • Tap any column header to re-rank • Tap a peg for full history'}
+            Ranked by total weight • Tap any column header to re-rank • Tap a peg for full history
           </p>
           <p className="text-[11px] text-slate-500 sm:hidden">
             Sort by stat below • Tap any peg for full history
@@ -291,22 +287,11 @@ export function PegsPage({ selectedSeason }: PegsPageProps) {
           })}
         </div>
 
-        {/* Mobile Card List (Zero Horizontal Scroll) */}
+        {/* Mobile Card List (Full-Width Peg Header + 2x2 Stat Grid + Side Total Box) */}
         <div className="sm:hidden divide-y divide-slate-100">
           {filteredAndSorted.map((row, idx) => {
             const displayRank = idx + 1;
             const theme = getLakeTheme(row.peg.lake);
-            const showTotalPrimary =
-              sortKey === 'totalOz' ||
-              (sortKey !== 'avgOz' && sortKey !== 'bestOz' && selectedSeason === 'ALL');
-            const primaryWeightOz =
-              sortKey === 'bestOz'
-                ? row.bestOz
-                : showTotalPrimary
-                  ? row.totalOz
-                  : row.avgOz;
-            const primaryWeightLabel =
-              sortKey === 'bestOz' ? 'best' : showTotalPrimary ? 'total' : 'avg';
 
             return (
               <button
@@ -315,102 +300,88 @@ export function PegsPage({ selectedSeason }: PegsPageProps) {
                 onClick={() => setSelectedPeg(row)}
                 className={`w-full text-left px-3.5 py-3 hover:bg-amber-50/60 active:bg-amber-50 transition space-y-2.5 ${theme.rowBorder}`}
               >
-                {/* Top Row: Rank, Peg & Lake Pill, Primary Weight */}
-                <div className="flex items-start justify-between gap-3">
-                  <div className="flex items-center gap-2.5 min-w-0">
-                    {row.timesFished > 0 ? (
-                      <span
-                        className={`inline-flex items-center justify-center min-w-[28px] h-6 px-1.5 rounded-full text-xs font-bold shrink-0 ${
-                          !isStatSort
-                            ? 'bg-slate-100 text-slate-600'
-                            : displayRank <= 5
-                              ? 'bg-amber-400 text-slate-950'
-                              : displayRank <= 15
-                                ? 'bg-emerald-100 text-emerald-800'
-                                : 'bg-slate-100 text-slate-600'
-                        }`}
-                      >
-                        #{displayRank}
-                      </span>
-                    ) : (
-                      <span className="text-xs text-slate-300 shrink-0">—</span>
-                    )}
-
-                    <div className="min-w-0">
-                      <div className="font-bold text-sm text-slate-900 leading-snug">
-                        Peg {row.peg.peg_number}
-                      </div>
-                      <span
-                        className={`inline-flex items-center gap-1 mt-0.5 px-1.5 py-0.5 rounded-md border text-[10px] font-semibold ${theme.pill}`}
-                      >
-                        <span className={`w-1.5 h-1.5 rounded-full ${theme.dot}`} />
-                        {row.peg.lake}
-                      </span>
-                    </div>
-                  </div>
-
-                  <div className="text-right shrink-0">
-                    <div className="text-sm font-extrabold text-slate-950 tabular-nums">
-                      {row.timesFished > 0 ? formatWeight(primaryWeightOz) : '—'}
-                    </div>
-                    <div className="text-[11px] text-slate-400 font-medium tabular-nums">
-                      {primaryWeightLabel} • {row.timesFished} fished
-                    </div>
-                  </div>
-                </div>
-
-                {/* Bottom 3x2 Stat Grid */}
-                <div className="grid grid-cols-3 gap-1.5 bg-slate-50 rounded-xl p-2 border border-slate-100 text-center">
-                  <div>
-                    <div className="text-[10px] uppercase tracking-wide text-slate-400 font-semibold">
-                      Total Wt
-                    </div>
-                    <div className="text-xs font-bold text-slate-800 tabular-nums">
-                      {row.timesFished > 0 ? formatWeight(row.totalOz) : '—'}
-                    </div>
-                  </div>
-                  <div>
-                    <div className="text-[10px] uppercase tracking-wide text-slate-400 font-semibold">
-                      Avg Wt
-                    </div>
-                    <div className="text-xs font-semibold text-slate-700 tabular-nums">
-                      {row.timesFished > 0 ? formatWeight(row.avgOz) : '—'}
-                    </div>
-                  </div>
-                  <div>
-                    <div className="text-[10px] uppercase tracking-wide text-slate-400 font-semibold">
-                      Best
-                    </div>
-                    <div className="text-xs font-semibold text-slate-700 tabular-nums">
-                      {row.timesFished > 0 ? formatWeight(row.bestOz) : '—'}
-                    </div>
-                  </div>
-                  <div>
-                    <div className="text-[10px] uppercase tracking-wide text-slate-400 font-semibold">
-                      Avg Sec
-                    </div>
-                    <div className="text-xs font-bold text-indigo-700 tabular-nums">
-                      {row.avgSectionPos !== null ? row.avgSectionPos.toFixed(2) : '—'}
-                    </div>
-                  </div>
-                  <div>
-                    <div className="text-[10px] uppercase tracking-wide text-slate-400 font-semibold">
-                      Sec Wins
-                    </div>
-                    <div
-                      className={`text-xs font-bold tabular-nums ${
-                        row.sectionWins > 0 ? 'text-emerald-700' : 'text-slate-400'
+                {/* Top Row: Rank, Peg Number & Zone-Coloured Lake Pill */}
+                <div className="flex items-center gap-2 flex-wrap">
+                  {row.timesFished > 0 ? (
+                    <span
+                      className={`inline-flex items-center justify-center min-w-[28px] h-6 px-1.5 rounded-full text-xs font-bold shrink-0 ${
+                        !isStatSort
+                          ? 'bg-slate-100 text-slate-600'
+                          : displayRank <= 5
+                            ? 'bg-amber-400 text-slate-950'
+                            : displayRank <= 15
+                              ? 'bg-emerald-100 text-emerald-800'
+                              : 'bg-slate-100 text-slate-600'
                       }`}
                     >
-                      {row.sectionWins}
+                      #{displayRank}
+                    </span>
+                  ) : (
+                    <span className="text-xs text-slate-300 shrink-0">—</span>
+                  )}
+
+                  <span className="font-bold text-sm text-slate-900 leading-snug">
+                    Peg {row.peg.peg_number}
+                  </span>
+
+                  <span
+                    className={`inline-flex items-center gap-1 px-1.5 py-0.5 rounded-md border text-[10px] font-semibold ${theme.pill}`}
+                  >
+                    <span className={`w-1.5 h-1.5 rounded-full ${theme.dot}`} />
+                    {row.peg.lake}
+                  </span>
+                </div>
+
+                {/* Bottom Split: 2x2 Stat Grid (Left) + Total Box (Right) */}
+                <div className="flex items-stretch gap-2">
+                  <div className="flex-1 bg-slate-50/90 rounded-xl p-2 border border-slate-200/80 grid grid-cols-2 gap-x-2 gap-y-2 text-center">
+                    <div>
+                      <div className="text-[10px] uppercase tracking-wide text-slate-400 font-semibold">
+                        Avg Wt
+                      </div>
+                      <div className="text-[11px] font-semibold text-slate-700 tabular-nums whitespace-nowrap">
+                        {row.timesFished > 0 ? formatWeight(row.avgOz) : '—'}
+                      </div>
+                    </div>
+                    <div>
+                      <div className="text-[10px] uppercase tracking-wide text-slate-400 font-semibold">
+                        Best
+                      </div>
+                      <div className="text-[11px] font-semibold text-slate-700 tabular-nums whitespace-nowrap">
+                        {row.timesFished > 0 ? formatWeight(row.bestOz) : '—'}
+                      </div>
+                    </div>
+                    <div>
+                      <div className="text-[10px] uppercase tracking-wide text-slate-400 font-semibold">
+                        Avg Sec
+                      </div>
+                      <div className="text-[11px] font-bold text-indigo-700 tabular-nums whitespace-nowrap">
+                        {row.avgSectionPos !== null ? row.avgSectionPos.toFixed(2) : '—'}
+                      </div>
+                    </div>
+                    <div>
+                      <div className="text-[10px] uppercase tracking-wide text-slate-400 font-semibold">
+                        Sec Wins
+                      </div>
+                      <div
+                        className={`text-[11px] font-bold tabular-nums whitespace-nowrap ${
+                          row.sectionWins > 0 ? 'text-emerald-700' : 'text-slate-400'
+                        }`}
+                      >
+                        {row.sectionWins}
+                      </div>
                     </div>
                   </div>
-                  <div>
-                    <div className="text-[10px] uppercase tracking-wide text-slate-400 font-semibold">
-                      Fished
+
+                  <div className="w-24 shrink-0 bg-slate-100/90 rounded-xl px-2 py-2 border border-slate-200 flex flex-col items-center justify-center text-center">
+                    <div className="text-[10px] uppercase tracking-wider text-slate-500 font-bold">
+                      Total
                     </div>
-                    <div className="text-xs font-semibold text-slate-700 tabular-nums">
-                      {row.timesFished}
+                    <div className="text-xs font-extrabold text-slate-950 tabular-nums whitespace-nowrap mt-0.5">
+                      {row.timesFished > 0 ? formatWeight(row.totalOz) : '—'}
+                    </div>
+                    <div className="text-[10px] text-slate-400 font-medium tabular-nums mt-0.5">
+                      {row.timesFished} fished
                     </div>
                   </div>
                 </div>

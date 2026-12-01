@@ -11,6 +11,11 @@ import {
 import { supabase } from '../lib/supabase';
 import { formatWeight } from '../lib/weights';
 import { calculateStats, formatOrdinal, type AnglerStatRow } from '../lib/stats';
+import {
+  calculateMasterPegRanks,
+  formatMasterRankCompact,
+  type HistoricalResultLite,
+} from '../lib/masterPegRank';
 import type { MatchResult, Peg, SeasonFilter } from '../types/database';
 
 interface AnglersPageProps {
@@ -55,7 +60,10 @@ function isPureSubstitute(row: AnglerStatRow): boolean {
   return row.results.length > 0 && row.results.every((r) => r.is_substitute);
 }
 
-function getLatestPartnerName(row: AnglerStatRow): string | null {
+function getPartnerHistory(row: AnglerStatRow): {
+  current: string | null;
+  past: string[];
+} {
   const regularResults = row.results.filter(
     (r) =>
       !r.is_substitute &&
@@ -63,7 +71,7 @@ function getLatestPartnerName(row: AnglerStatRow): string | null {
       (r.pair.angler_1_id === row.angler.id || r.pair.angler_2_id === row.angler.id)
   );
 
-  if (regularResults.length === 0) return null;
+  if (regularResults.length === 0) return { current: null, past: [] };
 
   const sorted = [...regularResults].sort((a, b) => {
     const dateA = a.match?.match_date ?? '';
@@ -72,40 +80,63 @@ function getLatestPartnerName(row: AnglerStatRow): string | null {
     return (b.match?.round_number ?? 0) - (a.match?.round_number ?? 0);
   });
 
-  const latestPair = sorted[0].pair;
-  if (!latestPair) return null;
-
-  if (latestPair.angler_1_id === row.angler.id) {
-    return latestPair.angler_2?.name ?? null;
+  const partners: string[] = [];
+  for (const res of sorted) {
+    const pair = res.pair;
+    if (!pair) continue;
+    const name =
+      pair.angler_1_id === row.angler.id ? pair.angler_2?.name : pair.angler_1?.name;
+    if (name && !partners.includes(name)) {
+      partners.push(name);
+    }
   }
-  return latestPair.angler_1?.name ?? null;
+
+  return {
+    current: partners[0] ?? null,
+    past: partners.slice(1),
+  };
 }
 
 export function AnglersPage({ selectedSeason }: AnglersPageProps) {
   const [results, setResults] = useState<MatchResult[]>([]);
+  const [allHistoricalResults, setAllHistoricalResults] = useState<HistoricalResultLite[]>([]);
   const [pegs, setPegs] = useState<Peg[]>([]);
   const [loading, setLoading] = useState(true);
   const [search, setSearch] = useState('');
   const [customMinRounds, setCustomMinRounds] = useState<number | null>(null);
   const [sortKey, setSortKey] = useState<SortKey>('totalOz');
   const [sortAsc, setSortAsc] = useState(false);
-  const [selectedAngler, setSelectedAngler] = useState<AnglerStatRow | null>(null);
+  const [selectedAnglerId, setSelectedAnglerId] = useState<string | null>(null);
 
   useEffect(() => {
     setCustomMinRounds(null);
   }, [selectedSeason]);
 
+  // Load universal pegs + lightweight all-time results once for Master Peg Rank
   useEffect(() => {
-    async function loadData() {
-      setLoading(true);
-
-      const { data: pegData } = await supabase
-        .from('pegs')
-        .select('*')
-        .order('lake', { ascending: true })
-        .order('sort_order', { ascending: true });
+    async function loadUniversalMasterData() {
+      const [{ data: pegData }, { data: allResData }] = await Promise.all([
+        supabase
+          .from('pegs')
+          .select('*')
+          .order('lake', { ascending: true })
+          .order('sort_order', { ascending: true }),
+        supabase
+          .from('match_results')
+          .select('match_id, peg_id, total_weight_oz, is_dnw'),
+      ]);
 
       setPegs((pegData ?? []) as Peg[]);
+      setAllHistoricalResults((allResData ?? []) as HistoricalResultLite[]);
+    }
+
+    void loadUniversalMasterData();
+  }, []);
+
+  // Load season-scoped (or All-Time) detailed results for angler stats
+  useEffect(() => {
+    async function loadSeasonResults() {
+      setLoading(true);
 
       let matchIds: string[] | null = null;
       if (selectedSeason !== 'ALL') {
@@ -136,10 +167,40 @@ export function AnglersPage({ selectedSeason }: AnglersPageProps) {
       setLoading(false);
     }
 
-    void loadData();
+    void loadSeasonResults();
   }, [selectedSeason]);
 
-  const { anglerStats } = useMemo(() => calculateStats(results, pegs), [results, pegs]);
+  // Precompute universal Master & Zone Peg Ranks across all historical seasons
+  const masterPegMap = useMemo(
+    () => calculateMasterPegRanks(allHistoricalResults, pegs),
+    [allHistoricalResults, pegs]
+  );
+
+  // Calculate angler stats and override avgPegRank with the universal Master Peg Rank average
+  const anglerStats = useMemo(() => {
+    const { anglerStats: rawAnglerStats } = calculateStats(results, pegs);
+
+    return rawAnglerStats.map((row) => {
+      const drawnMasterRanks = row.results
+        .map((r) => (r.peg_id ? masterPegMap.get(r.peg_id)?.masterRank ?? null : null))
+        .filter((v): v is number => v !== null);
+
+      const masterAvgPegRank =
+        drawnMasterRanks.length > 0
+          ? drawnMasterRanks.reduce((sum, v) => sum + v, 0) / drawnMasterRanks.length
+          : null;
+
+      return {
+        ...row,
+        avgPegRank: masterAvgPegRank,
+      };
+    });
+  }, [results, pegs, masterPegMap]);
+
+  const selectedAngler = useMemo(
+    () => anglerStats.find((a) => a.angler.id === selectedAnglerId) ?? null,
+    [anglerStats, selectedAnglerId]
+  );
 
   const maxRounds = useMemo(() => {
     return anglerStats.reduce((max, row) => Math.max(max, row.matches), 1);
@@ -224,7 +285,9 @@ export function AnglersPage({ selectedSeason }: AnglersPageProps) {
   }
 
   const isFiltered = activeMinRounds > 1 || search.trim().length > 0;
-  const selectedPartnerName = selectedAngler ? getLatestPartnerName(selectedAngler) : null;
+  const selectedPartners = selectedAngler
+    ? getPartnerHistory(selectedAngler)
+    : { current: null, past: [] };
   const selectedIsOnlySub = selectedAngler ? isPureSubstitute(selectedAngler) : false;
 
   return (
@@ -364,7 +427,7 @@ export function AnglersPage({ selectedSeason }: AnglersPageProps) {
                   <button
                     key={row.angler.id}
                     type="button"
-                    onClick={() => setSelectedAngler(row)}
+                    onClick={() => setSelectedAnglerId(row.angler.id)}
                     className="w-full text-left px-3 py-3 hover:bg-amber-50/60 active:bg-amber-50 transition space-y-2.5"
                   >
                     {/* Top Row: Rank & Full Angler Name */}
@@ -556,7 +619,7 @@ export function AnglersPage({ selectedSeason }: AnglersPageProps) {
                     return (
                       <tr
                         key={row.angler.id}
-                        onClick={() => setSelectedAngler(row)}
+                        onClick={() => setSelectedAnglerId(row.angler.id)}
                         className="cursor-pointer hover:bg-amber-50/60 transition"
                       >
                         <td className="py-2.5 pl-3 pr-2 text-xs font-semibold text-slate-400">
@@ -646,7 +709,7 @@ export function AnglersPage({ selectedSeason }: AnglersPageProps) {
       {selectedAngler && (
         <div
           className="fixed inset-0 z-50 bg-slate-950/60 flex items-end sm:items-center justify-center p-0 sm:p-4"
-          onClick={() => setSelectedAngler(null)}
+          onClick={() => setSelectedAnglerId(null)}
         >
           <div
             className="bg-white rounded-t-2xl sm:rounded-2xl border border-slate-200 shadow-2xl w-full max-w-lg max-h-[85vh] flex flex-col overflow-hidden"
@@ -661,10 +724,17 @@ export function AnglersPage({ selectedSeason }: AnglersPageProps) {
                   </span>
                 </div>
                 <h3 className="text-lg font-bold mt-0.5">{selectedAngler.angler.name}</h3>
-                {selectedPartnerName ? (
-                  <p className="text-xs text-slate-300 mt-0.5">
-                    Partner: <strong className="text-white">{selectedPartnerName}</strong>
-                  </p>
+                {selectedPartners.current ? (
+                  <div className="mt-0.5 space-y-0.5">
+                    <p className="text-xs text-slate-300">
+                      Partner: <strong className="text-white">{selectedPartners.current}</strong>
+                    </p>
+                    {selectedPartners.past.length > 0 && (
+                      <p className="text-[11px] text-slate-400">
+                        Past: {selectedPartners.past.join(', ')}
+                      </p>
+                    )}
+                  </div>
                 ) : selectedIsOnlySub && selectedAngler.subbedForNames.length > 0 ? (
                   <p className="text-xs text-amber-300 mt-0.5">
                     Subbed for {selectedAngler.subbedForNames.join(', ')}
@@ -673,7 +743,7 @@ export function AnglersPage({ selectedSeason }: AnglersPageProps) {
               </div>
               <button
                 type="button"
-                onClick={() => setSelectedAngler(null)}
+                onClick={() => setSelectedAnglerId(null)}
                 className="p-1.5 rounded-lg bg-slate-800 text-slate-300 hover:text-white"
               >
                 <X className="w-4 h-4" />
@@ -721,53 +791,70 @@ export function AnglersPage({ selectedSeason }: AnglersPageProps) {
 
             {/* Match History */}
             <div className="p-4 overflow-y-auto divide-y divide-slate-100">
-              {selectedAngler.results.map((res) => (
-                <div key={res.id} className="py-2.5 flex items-center justify-between gap-2">
-                  <div className="min-w-0">
-                    <div className="flex items-center gap-1.5 flex-wrap">
-                      <span className="text-sm font-semibold text-slate-900">
-                        {res.match?.title ?? `Round ${res.match?.round_number ?? '?'}`}
-                      </span>
-                      <span className="text-xs text-slate-400">{res.match?.match_date}</span>
-                      {res.is_substitute && (
-                        <span className="text-[10px] font-bold px-1.5 py-0.5 rounded bg-amber-100 text-amber-800">
-                          {res.subbedForName ? `SUB for ${res.subbedForName}` : 'SUB'}
+              {selectedAngler.results.map((res) => {
+                const masterInfo = res.peg_id ? masterPegMap.get(res.peg_id) : undefined;
+
+                return (
+                  <div key={res.id} className="py-2.5 flex items-center justify-between gap-2">
+                    <div className="min-w-0">
+                      <div className="flex items-center gap-1.5 flex-wrap">
+                        <span className="text-sm font-semibold text-slate-900">
+                          {res.match?.title ?? `Round ${res.match?.round_number ?? '?'}`}
                         </span>
-                      )}
-                    </div>
-                    <div className="text-xs text-slate-500 flex items-center gap-1.5 flex-wrap mt-0.5">
-                      <span>
-                        {res.peg
-                          ? `${res.peg.lake} — Peg ${res.peg.peg_number}`
-                          : 'No peg recorded'}
-                      </span>
-                      {res.pegRank !== null && (
-                        <span className="text-[10px] font-semibold px-1.5 py-0.5 rounded bg-indigo-50 text-indigo-700">
-                          Peg Rank #{res.pegRank}
-                        </span>
-                      )}
-                    </div>
-                  </div>
-                  <div className="text-right shrink-0">
-                    <div className="flex items-center justify-end gap-1.5">
-                      {res.isSectionWin && (
-                        <span className="inline-flex items-center gap-0.5 text-[10px] font-bold px-1.5 py-0.5 rounded bg-emerald-100 text-emerald-800">
-                          <Award className="w-3 h-3" />
-                          SEC
-                        </span>
-                      )}
-                      <span className="text-sm font-bold text-slate-900 tabular-nums">
-                        {formatWeight(res.total_weight_oz, res.is_dnw)}
-                      </span>
-                    </div>
-                    {res.sectionRank !== null && (
-                      <div className="text-[11px] text-slate-500">
-                        {formatOrdinal(res.sectionRank)} of {res.sectionSize} in sec
+                        <span className="text-xs text-slate-400">{res.match?.match_date}</span>
+                        {res.is_substitute && (
+                          <span className="text-[10px] font-bold px-1.5 py-0.5 rounded bg-amber-100 text-amber-800">
+                            {res.subbedForName ? `SUB for ${res.subbedForName}` : 'SUB'}
+                          </span>
+                        )}
                       </div>
-                    )}
+                      <div className="text-xs text-slate-500 flex items-center gap-1.5 flex-wrap mt-1">
+                        <span>
+                          {res.peg
+                            ? `${res.peg.lake} — Peg ${res.peg.peg_number}`
+                            : 'No peg recorded'}
+                        </span>
+                        {masterInfo && (
+                          <>
+                            <span className="text-[10px] font-semibold px-1.5 py-0.5 rounded bg-indigo-50 text-indigo-700 whitespace-nowrap">
+                              Peg Rank{' '}
+                              {formatMasterRankCompact(
+                                masterInfo.masterRank,
+                                masterInfo.totalRankedPegs
+                              )}
+                            </span>
+                            <span className="text-[10px] font-semibold px-1.5 py-0.5 rounded bg-slate-100 text-slate-700 whitespace-nowrap">
+                              Zone{' '}
+                              {formatMasterRankCompact(
+                                masterInfo.zoneRank,
+                                masterInfo.totalZonePegs
+                              )}
+                            </span>
+                          </>
+                        )}
+                      </div>
+                    </div>
+                    <div className="text-right shrink-0">
+                      <div className="flex items-center justify-end gap-1.5">
+                        {res.isSectionWin && (
+                          <span className="inline-flex items-center gap-0.5 text-[10px] font-bold px-1.5 py-0.5 rounded bg-emerald-100 text-emerald-800">
+                            <Award className="w-3 h-3" />
+                            SEC
+                          </span>
+                        )}
+                        <span className="text-sm font-bold text-slate-900 tabular-nums">
+                          {formatWeight(res.total_weight_oz, res.is_dnw)}
+                        </span>
+                      </div>
+                      {res.sectionRank !== null && (
+                        <div className="text-[11px] text-slate-500">
+                          {formatOrdinal(res.sectionRank)} of {res.sectionSize} in sec
+                        </div>
+                      )}
+                    </div>
                   </div>
-                </div>
-              ))}
+                );
+              })}
             </div>
           </div>
         </div>

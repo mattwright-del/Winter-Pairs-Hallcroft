@@ -21,20 +21,18 @@ type SortKey =
   | 'totalOz'
   | 'avgOz'
   | 'bestOz'
-  | 'totalSecPts'
   | 'avgSecPts'
   | 'sectionWins'
   | 'avgPegRank'
   | 'matches';
 
-const LOWEST_FIRST_KEYS: SortKey[] = ['totalSecPts', 'avgSecPts', 'avgPegRank'];
+const LOWEST_FIRST_KEYS: SortKey[] = ['avgSecPts', 'avgPegRank'];
 const AVERAGE_SORT_KEYS: SortKey[] = ['avgOz', 'avgSecPts', 'avgPegRank'];
 
 const SORT_OPTIONS: { key: SortKey; tableLabel: string; pillLabel: string }[] = [
   { key: 'totalOz', tableLabel: 'Total Wt', pillLabel: 'Total Wt' },
   { key: 'avgOz', tableLabel: 'Avg Wt', pillLabel: 'Avg Wt' },
   { key: 'bestOz', tableLabel: 'Best Wt', pillLabel: 'Best Wt' },
-  { key: 'totalSecPts', tableLabel: 'Sec Pts', pillLabel: 'Sec Pts' },
   { key: 'avgSecPts', tableLabel: 'Avg Sec', pillLabel: 'Avg Sec' },
   { key: 'sectionWins', tableLabel: 'Sec Wins', pillLabel: 'Sec Wins' },
   { key: 'avgPegRank', tableLabel: 'Avg Peg Rank', pillLabel: 'Avg Peg Rank' },
@@ -169,7 +167,6 @@ export function AnglersPage({ selectedSeason }: AnglersPageProps) {
     } else {
       setSortKey(key);
       setSortAsc(LOWEST_FIRST_KEYS.includes(key));
-      // Re-arm auto-filter if the user previously dismissed it to 'All' and moved off average sorts
       if (customMinRounds === 1 && !AVERAGE_SORT_KEYS.includes(key)) {
         setCustomMinRounds(null);
       }
@@ -328,11 +325,7 @@ export function AnglersPage({ selectedSeason }: AnglersPageProps) {
             {/* Mobile Card List (Full-Width Name + Highlighted 3x2 Stat Grid + Side Total Box) */}
             <div className="sm:hidden divide-y divide-slate-100">
               {filteredAndSorted.map((row, idx) => {
-                const formattedSecPts = Number.isInteger(row.totalSecPts)
-                  ? row.totalSecPts
-                  : row.totalSecPts.toFixed(1);
                 const isTotalActive = sortKey === 'totalOz';
-                const isRoundsActive = sortKey === 'matches';
 
                 return (
                   <button
@@ -413,21 +406,6 @@ export function AnglersPage({ selectedSeason }: AnglersPageProps) {
                           </div>
                         </div>
 
-                        <div className={statCellClass(sortKey === 'totalSecPts')}>
-                          <div className={statLabelClass(sortKey === 'totalSecPts')}>
-                            Sec Pts
-                          </div>
-                          <div
-                            className={`text-[11px] tabular-nums whitespace-nowrap ${
-                              sortKey === 'totalSecPts'
-                                ? 'font-extrabold text-slate-950'
-                                : 'font-bold text-slate-800'
-                            }`}
-                          >
-                            {formattedSecPts}
-                          </div>
-                        </div>
-
                         <div className={statCellClass(sortKey === 'avgSecPts')}>
                           <div className={statLabelClass(sortKey === 'avgSecPts')}>
                             Avg Sec
@@ -461,6 +439,21 @@ export function AnglersPage({ selectedSeason }: AnglersPageProps) {
                             {row.sectionWins}
                           </div>
                         </div>
+
+                        <div className={statCellClass(sortKey === 'matches')}>
+                          <div className={statLabelClass(sortKey === 'matches')}>
+                            Rounds
+                          </div>
+                          <div
+                            className={`text-[11px] tabular-nums whitespace-nowrap ${
+                              sortKey === 'matches'
+                                ? 'font-extrabold text-slate-950'
+                                : 'font-semibold text-slate-700'
+                            }`}
+                          >
+                            {row.matches}
+                          </div>
+                        </div>
                       </div>
 
                       <div
@@ -479,17 +472,6 @@ export function AnglersPage({ selectedSeason }: AnglersPageProps) {
                         </div>
                         <div className="text-xs font-extrabold text-slate-950 tabular-nums whitespace-nowrap mt-0.5">
                           {formatWeight(row.totalOz)}
-                        </div>
-                        <div
-                          className={`text-[10px] tabular-nums mt-0.5 ${
-                            isRoundsActive
-                              ? 'px-1.5 py-0.5 rounded-md bg-amber-100 ring-1 ring-amber-300 text-amber-950 font-bold'
-                              : isTotalActive
-                                ? 'text-amber-800/80 font-medium'
-                                : 'text-slate-400 font-medium'
-                          }`}
-                        >
-                          {row.matches} {row.matches === 1 ? 'rd' : 'rds'}
                         </div>
                       </div>
                     </div>
@@ -581,15 +563,6 @@ export function AnglersPage({ selectedSeason }: AnglersPageProps) {
                         {formatWeight(row.bestOz)}
                       </td>
                       <td
-                        className={`py-2.5 px-2 text-right font-semibold text-slate-800 tabular-nums whitespace-nowrap ${
-                          sortKey === 'totalSecPts' ? 'bg-amber-50/50 font-bold text-slate-950' : ''
-                        }`}
-                      >
-                        {Number.isInteger(row.totalSecPts)
-                          ? row.totalSecPts
-                          : row.totalSecPts.toFixed(1)}
-                      </td>
-                      <td
                         className={`py-2.5 px-2 text-right text-xs text-slate-600 tabular-nums whitespace-nowrap ${
                           sortKey === 'avgSecPts' ? 'bg-amber-50/50 font-bold text-slate-950' : ''
                         }`}
@@ -675,13 +648,15 @@ export function AnglersPage({ selectedSeason }: AnglersPageProps) {
                 </div>
               </div>
               <div className="bg-white rounded-xl border border-slate-200 p-2">
-                <div className="text-[10px] font-semibold uppercase text-slate-400">Sec Pts</div>
+                <div className="text-[10px] font-semibold uppercase text-slate-400">Avg Sec</div>
                 <div className="text-xs sm:text-sm font-bold text-slate-900 tabular-nums">
-                  {Number.isInteger(selectedAngler.totalSecPts)
-                    ? selectedAngler.totalSecPts
-                    : selectedAngler.totalSecPts.toFixed(1)}
+                  {selectedAngler.avgSecPts !== null ? selectedAngler.avgSecPts.toFixed(2) : '—'}
                   <span className="text-[10px] font-normal text-slate-400 ml-0.5">
-                    ({selectedAngler.avgSecPts?.toFixed(1) ?? '—'})
+                    (
+                    {Number.isInteger(selectedAngler.totalSecPts)
+                      ? selectedAngler.totalSecPts
+                      : selectedAngler.totalSecPts.toFixed(1)}
+                    )
                   </span>
                 </div>
               </div>

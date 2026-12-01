@@ -71,6 +71,18 @@ function formatMatchDate(dateStr?: string | null): string {
   });
 }
 
+function getShortSeasonLabel(dateStr?: string | null): string | null {
+  if (!dateStr) return null;
+  const parts = dateStr.split('-');
+  if (parts.length !== 3) return null;
+  const year = Number(parts[0]);
+  const month = Number(parts[1]); // 1-12
+  if (Number.isNaN(year) || Number.isNaN(month)) return null;
+  const startYear = month >= 8 ? year : year - 1;
+  const endYear = startYear + 1;
+  return `${String(startYear).slice(-2)}/${String(endYear).slice(-2)}`;
+}
+
 function isPureSubstitute(row: AnglerStatRow): boolean {
   return row.results.length > 0 && row.results.every((r) => r.is_substitute);
 }
@@ -808,17 +820,19 @@ export function AnglersPage({ selectedSeason }: AnglersPageProps) {
             <div className="p-3 bg-slate-100/70 overflow-y-auto space-y-2.5">
               {selectedAngler.results.map((res) => {
                 const masterInfo = res.peg_id ? masterPegMap.get(res.peg_id) : undefined;
+                const roundLabel = res.match?.title ?? `Round ${res.match?.round_number ?? '?'}`;
+                const shortSeason = getShortSeasonLabel(res.match?.match_date);
 
                 return (
                   <div
                     key={res.id}
                     className="bg-white rounded-xl border border-slate-200/90 shadow-sm overflow-hidden"
                   >
-                    {/* Card Header Strip: Round Pill + Formatted Date */}
+                    {/* Card Header Strip: Round + Season Pill & Full Date */}
                     <div className="px-3 py-1.5 bg-slate-50 border-b border-slate-100 flex items-center justify-between gap-2">
                       <div className="flex items-center gap-1.5 min-w-0">
                         <span className="text-[11px] font-bold uppercase tracking-wide px-2 py-0.5 rounded-md bg-slate-900 text-white whitespace-nowrap">
-                          {res.match?.title ?? `Round ${res.match?.round_number ?? '?'}`}
+                          {shortSeason ? `${roundLabel} - ${shortSeason}` : roundLabel}
                         </span>
                         {res.is_substitute && (
                           <span className="text-[10px] font-bold px-1.5 py-0.5 rounded bg-amber-100 text-amber-800 truncate">
@@ -826,7 +840,7 @@ export function AnglersPage({ selectedSeason }: AnglersPageProps) {
                           </span>
                         )}
                       </div>
-                      <span className="text-[11px] font-medium text-slate-500 whitespace-nowrap shrink-0">
+                      <span className="text-[11px] font-semibold text-slate-600 whitespace-nowrap shrink-0">
                         {formatMatchDate(res.match?.match_date)}
                       </span>
                     </div>

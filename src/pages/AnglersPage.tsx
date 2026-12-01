@@ -28,6 +28,7 @@ type SortKey =
   | 'matches';
 
 const LOWEST_FIRST_KEYS: SortKey[] = ['totalSecPts', 'avgSecPts', 'avgPegRank'];
+const AVERAGE_SORT_KEYS: SortKey[] = ['avgOz', 'avgSecPts', 'avgPegRank'];
 
 const SORT_OPTIONS: { key: SortKey; tableLabel: string; pillLabel: string }[] = [
   { key: 'totalOz', tableLabel: 'Total Wt', pillLabel: 'Total Wt' },
@@ -57,13 +58,13 @@ export function AnglersPage({ selectedSeason }: AnglersPageProps) {
   const [pegs, setPegs] = useState<Peg[]>([]);
   const [loading, setLoading] = useState(true);
   const [search, setSearch] = useState('');
-  const [minRounds, setMinRounds] = useState<number>(1);
+  const [customMinRounds, setCustomMinRounds] = useState<number | null>(null);
   const [sortKey, setSortKey] = useState<SortKey>('totalOz');
   const [sortAsc, setSortAsc] = useState(false);
   const [selectedAngler, setSelectedAngler] = useState<AnglerStatRow | null>(null);
 
   useEffect(() => {
-    setMinRounds(1);
+    setCustomMinRounds(null);
   }, [selectedSeason]);
 
   useEffect(() => {
@@ -116,7 +117,23 @@ export function AnglersPage({ selectedSeason }: AnglersPageProps) {
     return anglerStats.reduce((max, row) => Math.max(max, row.matches), 1);
   }, [anglerStats]);
 
-  const activeMinRounds = minRounds > maxRounds ? 1 : minRounds;
+  const isAvgSort = AVERAGE_SORT_KEYS.includes(sortKey);
+
+  const smartAvgMin = useMemo(() => {
+    const target = selectedSeason === 'ALL' ? 3 : 2;
+    if (maxRounds >= target) return target;
+    if (maxRounds >= 2) return 2;
+    return 1;
+  }, [selectedSeason, maxRounds]);
+
+  const activeMinRounds = useMemo(() => {
+    if (customMinRounds !== null) {
+      return customMinRounds > maxRounds ? 1 : customMinRounds;
+    }
+    return isAvgSort ? smartAvgMin : 1;
+  }, [customMinRounds, maxRounds, isAvgSort, smartAvgMin]);
+
+  const isAutoMinActive = customMinRounds === null && activeMinRounds > 1;
 
   const roundFilterOptions = useMemo(() => {
     const options: number[] = [];
@@ -152,7 +169,23 @@ export function AnglersPage({ selectedSeason }: AnglersPageProps) {
     } else {
       setSortKey(key);
       setSortAsc(LOWEST_FIRST_KEYS.includes(key));
+      // Re-arm auto-filter if the user previously dismissed it to 'All' and moved off average sorts
+      if (customMinRounds === 1 && !AVERAGE_SORT_KEYS.includes(key)) {
+        setCustomMinRounds(null);
+      }
     }
+  }
+
+  function handleMinSelectChange(nextVal: number) {
+    if (nextVal <= 1) {
+      setCustomMinRounds(isAvgSort ? 1 : null);
+    } else {
+      setCustomMinRounds(nextVal);
+    }
+  }
+
+  function clearMinFilter() {
+    setCustomMinRounds(isAvgSort ? 1 : null);
   }
 
   if (loading) {
@@ -194,7 +227,7 @@ export function AnglersPage({ selectedSeason }: AnglersPageProps) {
           <select
             aria-label="Minimum rounds fished"
             value={activeMinRounds}
-            onChange={(e) => setMinRounds(Number(e.target.value))}
+            onChange={(e) => handleMinSelectChange(Number(e.target.value))}
             className={`shrink-0 px-3 py-2.5 text-xs sm:text-sm font-semibold rounded-2xl border shadow-sm focus:outline-none focus:ring-2 focus:ring-slate-900 transition cursor-pointer ${
               activeMinRounds > 1
                 ? 'bg-slate-900 text-white border-slate-900'
@@ -225,7 +258,7 @@ export function AnglersPage({ selectedSeason }: AnglersPageProps) {
               )
             </h2>
             <p className="text-[11px] text-slate-500 hidden sm:block">
-              Tap any column to sort (Total/Avg Weight, Sec Pts, Avg Peg Rank) • Tap an angler for full history
+              Tap any column to sort • Avg sorts auto-filter low-round anglers • Tap an angler for history
             </p>
             <p className="text-[11px] text-slate-500 sm:hidden">
               Sort by stat below • Tap any angler for full history
@@ -235,10 +268,13 @@ export function AnglersPage({ selectedSeason }: AnglersPageProps) {
           {activeMinRounds > 1 && (
             <button
               type="button"
-              onClick={() => setMinRounds(1)}
+              onClick={clearMinFilter}
+              title="Show all anglers including 1-round anglers"
               className="shrink-0 inline-flex items-center gap-1 px-2.5 py-1 rounded-full text-[11px] font-semibold bg-amber-100 text-amber-900 hover:bg-amber-200 transition"
             >
-              <span>{activeMinRounds}+ rds</span>
+              <span>
+                {isAutoMinActive ? `Auto: ${activeMinRounds}+` : `${activeMinRounds}+ rds`}
+              </span>
               <X className="w-3 h-3" />
             </button>
           )}
@@ -279,7 +315,7 @@ export function AnglersPage({ selectedSeason }: AnglersPageProps) {
                 type="button"
                 onClick={() => {
                   setSearch('');
-                  setMinRounds(1);
+                  clearMinFilter();
                 }}
                 className="text-xs font-semibold text-slate-900 underline hover:text-slate-700"
               >

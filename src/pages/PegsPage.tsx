@@ -24,6 +24,12 @@ interface PegsPageProps {
   selectedSeason: SeasonFilter;
 }
 
+interface MatchLite {
+  id: string;
+  season_id: string | null;
+  match_date: string | null;
+}
+
 type SortKey =
   | 'seasonRank'
   | 'masterRank'
@@ -62,6 +68,7 @@ const ALL_TIME_SORT_OPTIONS: { key: SortKey; pillLabel: string }[] = [
   { key: 'bestOz', pillLabel: 'Best Wt' },
   { key: 'avgSectionPos', pillLabel: 'Avg Sec' },
   { key: 'sectionWins', pillLabel: 'Sec Wins' },
+  { key: 'seasonRank', pillLabel: 'Season Rank' },
   { key: 'timesFished', pillLabel: 'Fished' },
   { key: 'sort_order', pillLabel: 'Peg #' },
 ];
@@ -87,6 +94,7 @@ const ALL_TIME_TABLE_COLUMNS: { key: TableColumnKey; label: string }[] = [
   { key: 'bestOz', label: 'Best Wt' },
   { key: 'avgSectionPos', label: 'Avg Sec' },
   { key: 'sectionWins', label: 'Sec Wins' },
+  { key: 'seasonRank', label: 'Season Rank' },
   { key: 'timesFished', label: 'Fished' },
 ];
 
@@ -101,6 +109,18 @@ const SEASON_TABLE_COLUMNS: { key: TableColumnKey; label: string }[] = [
   { key: 'zoneRank', label: 'Zone Rank' },
   { key: 'timesFished', label: 'Fished' },
 ];
+
+function getShortSeasonLabel(dateStr?: string | null): string | null {
+  if (!dateStr) return null;
+  const parts = dateStr.split('-');
+  if (parts.length !== 3) return null;
+  const year = Number(parts[0]);
+  const month = Number(parts[1]); // 1-12
+  if (Number.isNaN(year) || Number.isNaN(month)) return null;
+  const startYear = month >= 8 ? year : year - 1;
+  const endYear = startYear + 1;
+  return `${String(startYear).slice(-2)}/${String(endYear).slice(-2)}`;
+}
 
 function pegStatCellClass(isActive: boolean): string {
   return `rounded-lg py-1 px-0.5 transition ${
@@ -166,6 +186,7 @@ export function PegsPage({ selectedSeason }: PegsPageProps) {
 
   const [pegs, setPegs] = useState<Peg[]>([]);
   const [allHistoricalResults, setAllHistoricalResults] = useState<HistoricalResultLite[]>([]);
+  const [allMatches, setAllMatches] = useState<MatchLite[]>([]);
   const [results, setResults] = useState<MatchResult[]>([]);
   const [loading, setLoading] = useState(true);
   const [lakeFilter, setLakeFilter] = useState<string>('ALL');
@@ -182,16 +203,13 @@ export function PegsPage({ selectedSeason }: PegsPageProps) {
     setCustomMinFished(null);
   }, [selectedSeason]);
 
-  const activeSortKey: SortKey =
-    !isSeasonView && sortKey === 'seasonRank' ? 'masterRank' : sortKey;
-
   const visibleSortOptions = isSeasonView ? SEASON_SORT_OPTIONS : ALL_TIME_SORT_OPTIONS;
   const visibleTableColumns = isSeasonView ? SEASON_TABLE_COLUMNS : ALL_TIME_TABLE_COLUMNS;
 
-  // Load universal pegs + lightweight all-time results once for Overall & Zone Peg Ranks
+  // Load universal pegs, matches, and lightweight all-time results once
   useEffect(() => {
     async function loadUniversalMasterData() {
-      const [{ data: pegData }, { data: allResData }] = await Promise.all([
+      const [{ data: pegData }, { data: allResData }, { data: allMatchData }] = await Promise.all([
         supabase
           .from('pegs')
           .select('*')
@@ -200,10 +218,14 @@ export function PegsPage({ selectedSeason }: PegsPageProps) {
         supabase
           .from('match_results')
           .select('match_id, peg_id, total_weight_oz, is_dnw'),
+        supabase
+          .from('matches')
+          .select('id, season_id, match_date'),
       ]);
 
       setPegs((pegData ?? []) as Peg[]);
       setAllHistoricalResults((allResData ?? []) as HistoricalResultLite[]);
+      setAllMatches((allMatchData ?? []) as MatchLite[]);
     }
 
     void loadUniversalMasterData();
@@ -249,16 +271,57 @@ export function PegsPage({ selectedSeason }: PegsPageProps) {
     [allHistoricalResults, pegs]
   );
 
+  // Determine the latest active season with recorded results (used for Season Rank on All-Time view)
+  const { currentSeasonPegMap, currentSeasonLabel } = useMemo(() => {
+    if (allMatches.length === 0 || allHistoricalResults.length === 0) {
+      return {
+        currentSeasonPegMap: new Map<string, MasterPegRankInfo>(),
+        currentSeasonLabel: null as string | null,
+      };
+    }
+
+    const matchesWithResults = new Set(allHistoricalResults.map((r) => r.match_id));
+    const scoredMatches = allMatches.filter(
+      (m) => m.season_id && matchesWithResults.has(m.id)
+    );
+    const pool = scoredMatches.length > 0 ? scoredMatches : allMatches.filter((m) => m.season_id);
+
+    if (pool.length === 0) {
+      return {
+        currentSeasonPegMap: new Map<string, MasterPegRankInfo>(),
+        currentSeasonLabel: null as string | null,
+      };
+    }
+
+    const latestMatch = [...pool].sort((a, b) =>
+      (b.match_date ?? '').localeCompare(a.match_date ?? '')
+    )[0];
+
+    const latestSeasonId = latestMatch.season_id;
+    const currentMatchIds = new Set(
+      allMatches.filter((m) => m.season_id === latestSeasonId).map((m) => m.id)
+    );
+    const currentSeasonResults = allHistoricalResults.filter((r) =>
+      currentMatchIds.has(r.match_id)
+    );
+
+    return {
+      currentSeasonPegMap: calculateMasterPegRanks(currentSeasonResults, pegs),
+      currentSeasonLabel: getShortSeasonLabel(latestMatch.match_date),
+    };
+  }, [allMatches, allHistoricalResults, pegs]);
+
+  // Use selected season's ranks on Season view, or current season's ranks on All-Time view
   const seasonPegMap = useMemo(
-    () => (isSeasonView ? calculateMasterPegRanks(results, pegs) : null),
-    [isSeasonView, results, pegs]
+    () => (isSeasonView ? calculateMasterPegRanks(results, pegs) : currentSeasonPegMap),
+    [isSeasonView, results, pegs, currentSeasonPegMap]
   );
 
   const enrichedPegStats = useMemo<EnrichedPegStatRow[]>(() => {
     const { pegStats } = calculateStats(results, pegs);
     return pegStats.map((row) => {
       const mInfo = masterPegMap.get(row.peg.id) ?? null;
-      const sInfo = seasonPegMap ? seasonPegMap.get(row.peg.id) ?? null : null;
+      const sInfo = seasonPegMap.get(row.peg.id) ?? null;
       return {
         ...row,
         seasonRank: sInfo?.masterRank ?? null,
@@ -301,7 +364,7 @@ export function PegsPage({ selectedSeason }: PegsPageProps) {
     return lakeScopedPegs.reduce((max, row) => Math.max(max, row.timesFished), 1);
   }, [lakeScopedPegs]);
 
-  const isAvgSort = AVERAGE_SORT_KEYS.includes(activeSortKey);
+  const isAvgSort = AVERAGE_SORT_KEYS.includes(sortKey);
 
   const smartAvgMin = useMemo(() => {
     const target = selectedSeason === 'ALL' ? 3 : 2;
@@ -338,18 +401,18 @@ export function PegsPage({ selectedSeason }: PegsPageProps) {
     });
 
     return [...filtered].sort((a, b) => {
-      if (activeSortKey === 'sort_order') {
+      if (sortKey === 'sort_order') {
         const diff = a.peg.lake.localeCompare(b.peg.lake) || a.peg.sort_order - b.peg.sort_order;
         return sortAsc ? diff : -diff;
       }
 
       if (
-        activeSortKey === 'seasonRank' ||
-        activeSortKey === 'masterRank' ||
-        activeSortKey === 'zoneRank'
+        sortKey === 'seasonRank' ||
+        sortKey === 'masterRank' ||
+        sortKey === 'zoneRank'
       ) {
-        const rankA = a[activeSortKey];
-        const rankB = b[activeSortKey];
+        const rankA = a[sortKey];
+        const rankB = b[sortKey];
         if (rankA === null && rankB === null) return a.peg.sort_order - b.peg.sort_order;
         if (rankA === null) return 1;
         if (rankB === null) return -1;
@@ -362,13 +425,13 @@ export function PegsPage({ selectedSeason }: PegsPageProps) {
       }
 
       const valA =
-        activeSortKey === 'avgOz'
+        sortKey === 'avgOz'
           ? a.exactAvgOz
-          : (a[activeSortKey] ?? (sortAsc ? 9999 : -1));
+          : (a[sortKey] ?? (sortAsc ? 9999 : -1));
       const valB =
-        activeSortKey === 'avgOz'
+        sortKey === 'avgOz'
           ? b.exactAvgOz
-          : (b[activeSortKey] ?? (sortAsc ? 9999 : -1));
+          : (b[sortKey] ?? (sortAsc ? 9999 : -1));
 
       const diff = valA - valB;
       if (Math.abs(diff) > 0.0001) return sortAsc ? diff : -diff;
@@ -376,12 +439,10 @@ export function PegsPage({ selectedSeason }: PegsPageProps) {
       if (Math.abs(b.exactAvgOz - a.exactAvgOz) > 0.0001) return b.exactAvgOz - a.exactAvgOz;
       return (a.avgSectionPos ?? 999) - (b.avgSectionPos ?? 999) || a.peg.sort_order - b.peg.sort_order;
     });
-  }, [lakeScopedPegs, activeMinFished, search, activeSortKey, sortAsc]);
+  }, [lakeScopedPegs, activeMinFished, search, sortKey, sortAsc]);
 
   function handleSort(key: SortKey) {
-    if (!isSeasonView && key === 'seasonRank') return;
-
-    if (activeSortKey === key) {
+    if (sortKey === key) {
       setSortAsc((prev) => !prev);
     } else {
       setSortKey(key);
@@ -413,7 +474,7 @@ export function PegsPage({ selectedSeason }: PegsPageProps) {
             className={`py-2.5 px-2 text-right text-xs tabular-nums whitespace-nowrap ${
               row.seasonRank === null
                 ? 'text-slate-400 font-medium'
-                : activeSortKey === 'seasonRank'
+                : sortKey === 'seasonRank'
                   ? 'bg-amber-50/50 font-bold text-sky-950'
                   : 'font-bold text-sky-700'
             }`}
@@ -426,7 +487,7 @@ export function PegsPage({ selectedSeason }: PegsPageProps) {
           <td
             key={key}
             className={`py-2.5 px-2 text-right text-xs font-bold text-indigo-700 tabular-nums whitespace-nowrap ${
-              activeSortKey === 'masterRank' ? 'bg-amber-50/50 text-indigo-950' : ''
+              sortKey === 'masterRank' ? 'bg-amber-50/50 text-indigo-950' : ''
             }`}
           >
             {row.masterRank !== null ? `#${row.masterRank}` : '—'}
@@ -437,7 +498,7 @@ export function PegsPage({ selectedSeason }: PegsPageProps) {
           <td
             key={key}
             className={`py-2.5 px-2 text-right text-xs font-semibold text-slate-700 tabular-nums whitespace-nowrap ${
-              activeSortKey === 'zoneRank' ? 'bg-amber-50/50 font-bold text-slate-950' : ''
+              sortKey === 'zoneRank' ? 'bg-amber-50/50 font-bold text-slate-950' : ''
             }`}
           >
             {row.zoneRank !== null ? `#${row.zoneRank}` : '—'}
@@ -448,7 +509,7 @@ export function PegsPage({ selectedSeason }: PegsPageProps) {
           <td
             key={key}
             className={`py-2.5 px-2 text-right font-bold text-slate-950 tabular-nums whitespace-nowrap ${
-              activeSortKey === 'totalOz' ? 'bg-amber-50/50' : ''
+              sortKey === 'totalOz' ? 'bg-amber-50/50' : ''
             }`}
           >
             {row.timesFished > 0 ? formatWeight(row.totalOz) : '—'}
@@ -459,7 +520,7 @@ export function PegsPage({ selectedSeason }: PegsPageProps) {
           <td
             key={key}
             className={`py-2.5 px-2 text-right font-semibold text-slate-800 tabular-nums whitespace-nowrap ${
-              activeSortKey === 'avgOz' ? 'bg-amber-50/50 font-bold text-slate-950' : ''
+              sortKey === 'avgOz' ? 'bg-amber-50/50 font-bold text-slate-950' : ''
             }`}
           >
             {row.timesFished > 0 ? formatWeight(row.avgOz) : '—'}
@@ -470,7 +531,7 @@ export function PegsPage({ selectedSeason }: PegsPageProps) {
           <td
             key={key}
             className={`py-2.5 px-2 text-right text-xs text-slate-600 tabular-nums whitespace-nowrap ${
-              activeSortKey === 'bestOz' ? 'bg-amber-50/50 font-bold text-slate-950' : ''
+              sortKey === 'bestOz' ? 'bg-amber-50/50 font-bold text-slate-950' : ''
             }`}
           >
             {row.timesFished > 0 ? formatWeight(row.bestOz) : '—'}
@@ -481,7 +542,7 @@ export function PegsPage({ selectedSeason }: PegsPageProps) {
           <td
             key={key}
             className={`py-2.5 px-2 text-right text-xs font-medium text-slate-700 tabular-nums whitespace-nowrap ${
-              activeSortKey === 'avgSectionPos' ? 'bg-amber-50/50 font-bold text-slate-950' : ''
+              sortKey === 'avgSectionPos' ? 'bg-amber-50/50 font-bold text-slate-950' : ''
             }`}
           >
             {row.avgSectionPos !== null ? row.avgSectionPos.toFixed(2) : '—'}
@@ -492,7 +553,7 @@ export function PegsPage({ selectedSeason }: PegsPageProps) {
           <td
             key={key}
             className={`py-2.5 px-2 text-right whitespace-nowrap ${
-              activeSortKey === 'sectionWins' ? 'bg-amber-50/50' : ''
+              sortKey === 'sectionWins' ? 'bg-amber-50/50' : ''
             }`}
           >
             {row.sectionWins > 0 ? (
@@ -509,7 +570,7 @@ export function PegsPage({ selectedSeason }: PegsPageProps) {
           <td
             key={key}
             className={`py-2.5 pl-2 pr-3 text-right text-xs text-slate-500 tabular-nums ${
-              activeSortKey === 'timesFished' ? 'bg-amber-50/50 font-bold text-slate-950' : ''
+              sortKey === 'timesFished' ? 'bg-amber-50/50 font-bold text-slate-950' : ''
             }`}
           >
             {row.timesFished}
@@ -526,7 +587,7 @@ export function PegsPage({ selectedSeason }: PegsPageProps) {
     );
   }
 
-  const isStatSort = activeSortKey !== 'sort_order';
+  const isStatSort = sortKey !== 'sort_order';
   const isFiltered = activeMinFished > 1 || search.trim().length > 0;
   const selectedModalTheme = selectedPeg ? getLakeTheme(selectedPeg.peg.lake) : null;
 
@@ -684,7 +745,7 @@ export function PegsPage({ selectedSeason }: PegsPageProps) {
                 </p>
                 <p>
                   <strong className="text-slate-800">Overall &amp; Zone Ranks</strong> use all-time results, while{' '}
-                  <strong className="text-slate-800">Season Rank</strong> uses only the selected season. Missing Overall rank numbers are pegs that weren&apos;t used in the selected season (switch to All-Time to see every peg).
+                  <strong className="text-slate-800">Season Rank</strong> uses the selected season (or the current{currentSeasonLabel ? ` ${currentSeasonLabel}` : ''} season when viewing All-Time). Missing Overall rank numbers are pegs that weren&apos;t used in the selected season (switch to All-Time to see every peg).
                 </p>
               </div>
             )}
@@ -694,7 +755,7 @@ export function PegsPage({ selectedSeason }: PegsPageProps) {
         {/* Mobile Sort Pills */}
         <div className="sm:hidden px-3 py-2.5 bg-slate-50 border-b border-slate-200 flex items-center gap-1.5 overflow-x-auto">
           {visibleSortOptions.map(({ key, pillLabel }) => {
-            const active = activeSortKey === key;
+            const active = sortKey === key;
             return (
               <button
                 key={key}
@@ -741,8 +802,8 @@ export function PegsPage({ selectedSeason }: PegsPageProps) {
               {filteredAndSorted.map((row, idx) => {
                 const displayRank = idx + 1;
                 const theme = getLakeTheme(row.peg.lake);
-                const isFishedActive = activeSortKey === 'timesFished';
-                const isPegNumActive = activeSortKey === 'sort_order';
+                const isFishedActive = sortKey === 'timesFished';
+                const isPegNumActive = sortKey === 'sort_order';
 
                 return (
                   <button
@@ -803,13 +864,13 @@ export function PegsPage({ selectedSeason }: PegsPageProps) {
                     <div className="bg-slate-50/90 rounded-xl p-1.5 border border-slate-200/80 space-y-1 text-center">
                       {/* Row 1: Total Wt, Avg Wt, Best Wt, Avg Sec */}
                       <div className="grid grid-cols-4 gap-1">
-                        <div className={pegStatCellClass(activeSortKey === 'totalOz')}>
-                          <div className={pegStatLabelClass(activeSortKey === 'totalOz')}>
+                        <div className={pegStatCellClass(sortKey === 'totalOz')}>
+                          <div className={pegStatLabelClass(sortKey === 'totalOz')}>
                             Total Wt
                           </div>
                           <div
                             className={`text-[11px] tabular-nums whitespace-nowrap ${
-                              activeSortKey === 'totalOz'
+                              sortKey === 'totalOz'
                                 ? 'font-extrabold text-slate-950'
                                 : 'font-bold text-slate-900'
                             }`}
@@ -818,13 +879,13 @@ export function PegsPage({ selectedSeason }: PegsPageProps) {
                           </div>
                         </div>
 
-                        <div className={pegStatCellClass(activeSortKey === 'avgOz')}>
-                          <div className={pegStatLabelClass(activeSortKey === 'avgOz')}>
+                        <div className={pegStatCellClass(sortKey === 'avgOz')}>
+                          <div className={pegStatLabelClass(sortKey === 'avgOz')}>
                             Avg Wt
                           </div>
                           <div
                             className={`text-[11px] tabular-nums whitespace-nowrap ${
-                              activeSortKey === 'avgOz'
+                              sortKey === 'avgOz'
                                 ? 'font-extrabold text-slate-950'
                                 : 'font-semibold text-slate-700'
                             }`}
@@ -833,13 +894,13 @@ export function PegsPage({ selectedSeason }: PegsPageProps) {
                           </div>
                         </div>
 
-                        <div className={pegStatCellClass(activeSortKey === 'bestOz')}>
-                          <div className={pegStatLabelClass(activeSortKey === 'bestOz')}>
+                        <div className={pegStatCellClass(sortKey === 'bestOz')}>
+                          <div className={pegStatLabelClass(sortKey === 'bestOz')}>
                             Best Wt
                           </div>
                           <div
                             className={`text-[11px] tabular-nums whitespace-nowrap ${
-                              activeSortKey === 'bestOz'
+                              sortKey === 'bestOz'
                                 ? 'font-extrabold text-slate-950'
                                 : 'font-semibold text-slate-700'
                             }`}
@@ -848,13 +909,13 @@ export function PegsPage({ selectedSeason }: PegsPageProps) {
                           </div>
                         </div>
 
-                        <div className={pegStatCellClass(activeSortKey === 'avgSectionPos')}>
-                          <div className={pegStatLabelClass(activeSortKey === 'avgSectionPos')}>
+                        <div className={pegStatCellClass(sortKey === 'avgSectionPos')}>
+                          <div className={pegStatLabelClass(sortKey === 'avgSectionPos')}>
                             Avg Sec
                           </div>
                           <div
                             className={`text-[11px] tabular-nums whitespace-nowrap ${
-                              activeSortKey === 'avgSectionPos'
+                              sortKey === 'avgSectionPos'
                                 ? 'font-extrabold text-slate-950'
                                 : 'font-semibold text-slate-700'
                             }`}
@@ -866,15 +927,15 @@ export function PegsPage({ selectedSeason }: PegsPageProps) {
 
                       {/* Row 2: Season Rank, Overall Rank, Zone Rank, Sec Wins */}
                       <div className="grid grid-cols-4 gap-1">
-                        <div className={pegStatCellClass(activeSortKey === 'seasonRank')}>
-                          <div className={pegStatLabelClass(activeSortKey === 'seasonRank')}>
+                        <div className={pegStatCellClass(sortKey === 'seasonRank')}>
+                          <div className={pegStatLabelClass(sortKey === 'seasonRank')}>
                             Season Rank
                           </div>
                           <div
                             className={`text-[11px] tabular-nums whitespace-nowrap ${
                               row.seasonRank === null
                                 ? 'font-semibold text-slate-400'
-                                : activeSortKey === 'seasonRank'
+                                : sortKey === 'seasonRank'
                                   ? 'font-extrabold text-sky-950'
                                   : 'font-bold text-sky-700'
                             }`}
@@ -883,13 +944,13 @@ export function PegsPage({ selectedSeason }: PegsPageProps) {
                           </div>
                         </div>
 
-                        <div className={pegStatCellClass(activeSortKey === 'masterRank')}>
-                          <div className={pegStatLabelClass(activeSortKey === 'masterRank')}>
+                        <div className={pegStatCellClass(sortKey === 'masterRank')}>
+                          <div className={pegStatLabelClass(sortKey === 'masterRank')}>
                             Overall Rank
                           </div>
                           <div
                             className={`text-[11px] tabular-nums whitespace-nowrap ${
-                              activeSortKey === 'masterRank'
+                              sortKey === 'masterRank'
                                 ? 'font-extrabold text-indigo-900'
                                 : 'font-bold text-indigo-700'
                             }`}
@@ -898,13 +959,13 @@ export function PegsPage({ selectedSeason }: PegsPageProps) {
                           </div>
                         </div>
 
-                        <div className={pegStatCellClass(activeSortKey === 'zoneRank')}>
-                          <div className={pegStatLabelClass(activeSortKey === 'zoneRank')}>
+                        <div className={pegStatCellClass(sortKey === 'zoneRank')}>
+                          <div className={pegStatLabelClass(sortKey === 'zoneRank')}>
                             Zone Rank
                           </div>
                           <div
                             className={`text-[11px] tabular-nums whitespace-nowrap ${
-                              activeSortKey === 'zoneRank'
+                              sortKey === 'zoneRank'
                                 ? 'font-extrabold text-slate-950'
                                 : 'font-bold text-slate-700'
                             }`}
@@ -913,13 +974,13 @@ export function PegsPage({ selectedSeason }: PegsPageProps) {
                           </div>
                         </div>
 
-                        <div className={pegStatCellClass(activeSortKey === 'sectionWins')}>
-                          <div className={pegStatLabelClass(activeSortKey === 'sectionWins')}>
+                        <div className={pegStatCellClass(sortKey === 'sectionWins')}>
+                          <div className={pegStatLabelClass(sortKey === 'sectionWins')}>
                             Sec Wins
                           </div>
                           <div
                             className={`text-[11px] tabular-nums whitespace-nowrap ${
-                              activeSortKey === 'sectionWins'
+                              sortKey === 'sectionWins'
                                 ? row.sectionWins > 0
                                   ? 'font-extrabold text-emerald-900'
                                   : 'font-extrabold text-slate-800'
@@ -947,14 +1008,14 @@ export function PegsPage({ selectedSeason }: PegsPageProps) {
                     <th
                       onClick={() => handleSort('sort_order')}
                       className={`py-2.5 px-2 sticky left-0 z-10 cursor-pointer select-none whitespace-nowrap transition ${
-                        activeSortKey === 'sort_order'
+                        sortKey === 'sort_order'
                           ? 'bg-amber-50 text-slate-950 font-bold'
                           : 'bg-slate-50 hover:text-slate-900'
                       }`}
                     >
                       <span className="inline-flex items-center gap-0.5">
                         Peg
-                        {activeSortKey === 'sort_order' ? (
+                        {sortKey === 'sort_order' ? (
                           sortAsc ? (
                             <ArrowUp className="w-3 h-3 text-amber-600" />
                           ) : (
@@ -966,7 +1027,7 @@ export function PegsPage({ selectedSeason }: PegsPageProps) {
                       </span>
                     </th>
                     {visibleTableColumns.map(({ key, label }) => {
-                      const active = activeSortKey === key;
+                      const active = sortKey === key;
                       return (
                         <th
                           key={key}
@@ -1025,7 +1086,7 @@ export function PegsPage({ selectedSeason }: PegsPageProps) {
                         </td>
                         <td
                           className={`py-2.5 px-2 whitespace-nowrap sticky left-0 group-hover:bg-amber-50/60 transition ${
-                            activeSortKey === 'sort_order' ? 'bg-amber-50/50' : 'bg-white'
+                            sortKey === 'sort_order' ? 'bg-amber-50/50' : 'bg-white'
                           }`}
                         >
                           <div className="font-bold text-slate-900">
@@ -1071,9 +1132,13 @@ export function PegsPage({ selectedSeason }: PegsPageProps) {
                 </div>
                 <div className="flex items-center gap-1.5 flex-wrap mt-0.5">
                   <h3 className="text-lg font-bold mr-1">Peg {selectedPeg.peg.peg_number}</h3>
-                  {isSeasonView && selectedPeg.seasonRank !== null && (
+                  {selectedPeg.seasonRank !== null && (
                     <span className="text-xs font-bold px-2 py-0.5 rounded-full bg-sky-400 text-slate-950 whitespace-nowrap">
-                      Season #{selectedPeg.seasonRank}
+                      {isSeasonView
+                        ? `Season #${selectedPeg.seasonRank}`
+                        : currentSeasonLabel
+                          ? `${currentSeasonLabel} #${selectedPeg.seasonRank}`
+                          : `Season #${selectedPeg.seasonRank}`}
                     </span>
                   )}
                   {selectedPeg.masterRank !== null && (

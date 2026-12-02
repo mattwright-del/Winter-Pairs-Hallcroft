@@ -1117,23 +1117,37 @@ export function PegsPage({ selectedSeason }: PegsPageProps) {
           onClick={() => setSelectedPegId(null)}
         >
           <div
-            className="bg-white rounded-t-2xl sm:rounded-2xl border border-slate-200 shadow-2xl w-full max-w-lg max-h-[85vh] flex flex-col overflow-hidden"
+            className="bg-white rounded-t-2xl sm:rounded-2xl border border-slate-200 shadow-2xl w-full max-w-lg h-[85vh] sm:h-auto sm:max-h-[85vh] flex flex-col overflow-hidden"
             onClick={(e) => e.stopPropagation()}
           >
-            <div className="px-5 py-4 bg-slate-900 text-white flex items-start justify-between gap-3">
-              <div>
-                <div
-                  className={`inline-flex items-center gap-1.5 px-2 py-0.5 rounded-md border text-xs font-semibold mb-1 ${selectedModalTheme.modalPill}`}
-                >
-                  <MapPin className="w-3.5 h-3.5" />
-                  <span>
-                    {selectedPeg.peg.lake} • {selectedPeg.peg.zone}
+            <div className="px-5 py-4 bg-slate-900 text-white shrink-0">
+              {/* Top Line: Peg Number + Lake Name & Close Button */}
+              <div className="flex items-center justify-between gap-2">
+                <div className="flex items-center gap-2 min-w-0">
+                  <h3 className="text-lg font-bold whitespace-nowrap">
+                    Peg {selectedPeg.peg.peg_number}
+                  </h3>
+                  <span
+                    className={`inline-flex items-center gap-1 px-2 py-0.5 rounded-md border text-xs font-semibold whitespace-nowrap ${selectedModalTheme.modalPill}`}
+                  >
+                    <MapPin className="w-3 h-3 shrink-0" />
+                    <span>{selectedPeg.peg.lake}</span>
                   </span>
                 </div>
-                <div className="flex items-center gap-1.5 flex-wrap mt-0.5">
-                  <h3 className="text-lg font-bold mr-1">Peg {selectedPeg.peg.peg_number}</h3>
+                <button
+                  type="button"
+                  onClick={() => setSelectedPegId(null)}
+                  className="p-1.5 rounded-lg bg-slate-800 text-slate-300 hover:text-white shrink-0"
+                >
+                  <X className="w-4 h-4" />
+                </button>
+              </div>
+
+              {/* Dedicated Single-Line Rank Pills */}
+              {(selectedPeg.seasonRank !== null || selectedPeg.masterRank !== null) && (
+                <div className="mt-2 flex items-center gap-1.5 flex-nowrap">
                   {selectedPeg.seasonRank !== null && (
-                    <span className="text-xs font-bold px-2 py-0.5 rounded-full bg-sky-400 text-slate-950 whitespace-nowrap">
+                    <span className="text-[11px] font-bold px-2 py-0.5 rounded-full bg-sky-400 text-slate-950 whitespace-nowrap shrink-0">
                       {isSeasonView
                         ? `Season #${selectedPeg.seasonRank}`
                         : currentSeasonLabel
@@ -1142,40 +1156,39 @@ export function PegsPage({ selectedSeason }: PegsPageProps) {
                     </span>
                   )}
                   {selectedPeg.masterRank !== null && (
-                    <span className="inline-flex items-center gap-1 shrink-0">
-                      <span className="text-xs font-bold px-2 py-0.5 rounded-full bg-amber-400 text-slate-950 whitespace-nowrap">
-                        Overall #{selectedPeg.masterRank}
-                      </span>
-                      {selectedPeg.zoneRank !== null && (
-                        <span className="text-xs font-semibold px-2 py-0.5 rounded-full bg-slate-800 text-slate-200 border border-slate-700 whitespace-nowrap">
-                          Zone #{selectedPeg.zoneRank}
-                        </span>
-                      )}
+                    <span className="text-[11px] font-bold px-2 py-0.5 rounded-full bg-amber-400 text-slate-950 whitespace-nowrap shrink-0">
+                      Overall #{selectedPeg.masterRank}
+                    </span>
+                  )}
+                  {selectedPeg.zoneRank !== null && (
+                    <span className="text-[11px] font-semibold px-2 py-0.5 rounded-full bg-slate-800 text-slate-200 border border-slate-700 whitespace-nowrap shrink-0">
+                      Zone #{selectedPeg.zoneRank}
                     </span>
                   )}
                 </div>
-                <p className="text-xs text-slate-300 mt-1">
+              )}
+
+              {/* Clean Two-Line Stat Summary */}
+              <div className="mt-2.5 text-xs text-slate-300 space-y-0.5">
+                <div>
                   Total: <strong className="text-white">{formatWeight(selectedPeg.totalOz)}</strong>{' '}
                   • Avg: <strong className="text-white">{formatWeight(selectedPeg.avgOz)}</strong>{' '}
-                  • Best: <strong className="text-white">{formatWeight(selectedPeg.bestOz)}</strong>{' '}
-                  • Avg Sec:{' '}
+                  • Best: <strong className="text-white">{formatWeight(selectedPeg.bestOz)}</strong>
+                </div>
+                <div>
+                  Avg Sec:{' '}
                   <strong className="text-white">
                     {selectedPeg.avgSectionPos !== null
                       ? selectedPeg.avgSectionPos.toFixed(2)
                       : '—'}
-                  </strong>
-                </p>
+                  </strong>{' '}
+                  • Sec Wins:{' '}
+                  <strong className="text-white">{selectedPeg.sectionWins}</strong>
+                </div>
               </div>
-              <button
-                type="button"
-                onClick={() => setSelectedPegId(null)}
-                className="p-1.5 rounded-lg bg-slate-800 text-slate-300 hover:text-white"
-              >
-                <X className="w-4 h-4" />
-              </button>
             </div>
 
-            <div className="p-4 overflow-y-auto divide-y divide-slate-100">
+            <div className="flex-1 p-4 overflow-y-auto divide-y divide-slate-100">
               {selectedPeg.results.length === 0 ? (
                 <div className="py-6 text-center text-sm text-slate-400">
                   No weights recorded on this peg yet.

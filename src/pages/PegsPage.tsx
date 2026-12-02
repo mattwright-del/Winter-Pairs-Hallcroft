@@ -464,9 +464,11 @@ export function PegsPage({ selectedSeason }: PegsPageProps) {
               <p className="text-[11px] text-slate-500 hidden sm:block">
                 Overall & Zone Ranks use all-time results • Avg sorts auto-filter low-sample pegs • Tap a peg for history
               </p>
-              <p className="text-[11px] text-slate-500 sm:hidden">
-                Sort by stat below • Tap any peg for full history • Change the season in the drop down above
-              </p>
+           <p className="text-[11px] text-slate-500 sm:hidden">
+              Sort by stat below • Tap any peg for full history
+              <br />
+              Change the season in the drop down above
+            </p>
             </div>
 
             {activeMinFished > 1 && (

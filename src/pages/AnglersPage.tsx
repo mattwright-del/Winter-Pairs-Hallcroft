@@ -139,7 +139,7 @@ export function AnglersPage({ selectedSeason }: AnglersPageProps) {
     setCustomMinRounds(null);
   }, [selectedSeason]);
 
-  // Load universal pegs + lightweight all-time results once for Overall & Zone Peg Ranks
+  // Load universal pegs + lightweight all-time results once for All-Time & All-Time Zone Peg Ranks
   useEffect(() => {
     async function loadUniversalMasterData() {
       const [{ data: pegData }, { data: allResData }] = await Promise.all([
@@ -197,13 +197,13 @@ export function AnglersPage({ selectedSeason }: AnglersPageProps) {
     void loadSeasonResults();
   }, [selectedSeason]);
 
-  // Precompute universal Overall & Zone Peg Ranks across all historical seasons
+  // Precompute universal All-Time & All-Time Zone Peg Ranks across all historical seasons
   const masterPegMap = useMemo(
     () => calculateMasterPegRanks(allHistoricalResults, pegs),
     [allHistoricalResults, pegs]
   );
 
-  // Calculate angler stats and override avgPegRank with the universal Overall Peg Rank average
+  // Calculate angler stats and override avgPegRank with the universal All-Time Peg Rank average
   const anglerStats = useMemo(() => {
     const { anglerStats: rawAnglerStats } = calculateStats(results, pegs);
 
@@ -853,12 +853,12 @@ export function AnglersPage({ selectedSeason }: AnglersPageProps) {
                             : 'No peg recorded'}
                         </span>
                         {masterInfo && (
-                          <div className="flex items-center gap-1.5">
+                          <div className="flex items-center gap-1.5 flex-wrap">
                             <span className="text-[10px] font-semibold px-1.5 py-0.5 rounded-md bg-indigo-100/80 text-indigo-800 whitespace-nowrap">
-                              Overall #{masterInfo.masterRank}
+                              All-Time #{masterInfo.masterRank}
                             </span>
                             <span className="text-[10px] font-semibold px-1.5 py-0.5 rounded-md bg-white border border-slate-200 text-slate-700 whitespace-nowrap">
-                              Zone #{masterInfo.zoneRank}
+                              All-Time Zone #{masterInfo.zoneRank}
                             </span>
                           </div>
                         )}

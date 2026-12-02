@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useState } from 'react';
 import {
   Award,
+  ChevronDown,
   Info,
   MapPin,
   Search,
@@ -148,6 +149,7 @@ export function PegsPage({ selectedSeason }: PegsPageProps) {
   const [sortKey, setSortKey] = useState<SortKey>(isSeasonView ? 'seasonRank' : 'masterRank');
   const [sortAsc, setSortAsc] = useState(true);
   const [selectedPegId, setSelectedPegId] = useState<string | null>(null);
+  const [showExplainer, setShowExplainer] = useState(false);
 
   useEffect(() => {
     setSortKey(selectedSeason !== 'ALL' ? 'seasonRank' : 'masterRank');
@@ -474,7 +476,7 @@ export function PegsPage({ selectedSeason }: PegsPageProps) {
 
       {/* Main Card Container */}
       <div className="bg-white rounded-2xl border border-slate-200 shadow-sm overflow-hidden">
-        <div className="px-4 py-3 border-b border-slate-100 space-y-2">
+        <div className="px-4 py-3 border-b border-slate-100 space-y-2.5">
           <div className="flex items-center justify-between gap-2">
             <div>
               <h2 className="font-bold text-slate-900 text-sm sm:text-base">
@@ -506,12 +508,44 @@ export function PegsPage({ selectedSeason }: PegsPageProps) {
             )}
           </div>
 
-          <div className="flex items-start gap-2 rounded-xl bg-indigo-50/70 border border-indigo-100 px-3 py-2 text-[11px] leading-relaxed text-slate-600">
-            <Info className="w-3.5 h-3.5 text-indigo-600 shrink-0 mt-0.5" />
-            <p>
-              <strong className="text-slate-800">Peg Ranks:</strong>{' '}
-              Each match scores every peg 0–100 against the other pegs fished that same day (so tough winter days count equally), then smooths low-fished pegs so one-off big weights don&apos;t jump straight to the top. <strong>Overall &amp; Zone Ranks</strong> use all-time results, while <strong>Season Rank</strong> uses only the selected season. Missing Overall rank numbers are pegs that weren&apos;t used in the selected season (switch to All-Time to see every peg).
-            </p>
+          {/* Expandable Overall Ranking Explainer */}
+          <div className="rounded-xl bg-indigo-50/80 border border-indigo-200/80 overflow-hidden">
+            <button
+              type="button"
+              onClick={() => setShowExplainer((prev) => !prev)}
+              aria-expanded={showExplainer}
+              className="w-full flex items-center justify-between gap-2 px-3 py-2 text-left hover:bg-indigo-100/60 transition"
+            >
+              <span className="inline-flex items-center gap-1.5 text-xs font-bold text-indigo-950">
+                <Info className="w-3.5 h-3.5 text-indigo-600 shrink-0" />
+                <span>Overall Ranking Explainer</span>
+              </span>
+              <span className="inline-flex items-center gap-1 text-[11px] font-semibold text-indigo-700 shrink-0">
+                <span>{showExplainer ? 'Click to hide' : 'Click to expand'}</span>
+                <ChevronDown
+                  className={`w-3.5 h-3.5 transition-transform ${
+                    showExplainer ? 'rotate-180' : ''
+                  }`}
+                />
+              </span>
+            </button>
+
+            {showExplainer && (
+              <div className="px-3 pb-2.5 pt-2 border-t border-indigo-200/60 space-y-1.5 text-[11px] leading-relaxed text-slate-600">
+                <p>
+                  <strong className="text-slate-800">Overall Peg Ranks:</strong>{' '}
+                  Each match scores every peg 0–100 against the other pegs fished that same day (so tough winter days count equally), then smooths low-fished pegs so one-off big weights don&apos;t jump straight to the top.
+                </p>
+                <p>
+                  <strong className="text-slate-800">Zone Rankings:</strong>{' '}
+                  How the peg ranks in the zone (Moat / Bridge + Croft) based on the above ranking system.
+                </p>
+                <p>
+                  <strong className="text-slate-800">Overall &amp; Zone Ranks</strong> use all-time results, while{' '}
+                  <strong className="text-slate-800">Season Rank</strong> uses only the selected season. Missing Overall rank numbers are pegs that weren&apos;t used in the selected season (switch to All-Time to see every peg).
+                </p>
+              </div>
+            )}
           </div>
         </div>
 

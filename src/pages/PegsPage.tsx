@@ -483,11 +483,11 @@ export function PegsPage({ selectedSeason }: PegsPageProps) {
             )}
           </div>
 
-          <div className="flex items-start gap-2 rounded-xl bg-indigo-50/70 border border-indigo-100 px-3 py-2 text-[11px] leading-relaxed text-slate-600">
+       <div className="flex items-start gap-2 rounded-xl bg-indigo-50/70 border border-indigo-100 px-3 py-2 text-[11px] leading-relaxed text-slate-600">
             <Info className="w-3.5 h-3.5 text-indigo-600 shrink-0 mt-0.5" />
             <p>
               <strong className="text-slate-800">Overall &amp; Zone Ranks:</strong>{' '}
-              Calculated from all-time results. Each match scores every peg 0–100 against the other pegs fished that same day (so tough winter days count equally), then smooths low-fished pegs so one-off big weights don&apos;t jump straight to the top.
+              Calculated from all-time results. Each match scores every peg 0–100 against the other pegs fished that same day (so tough winter days count equally), then smooths low-fished pegs so one-off big weights don&apos;t jump straight to the top. Missing rank numbers are pegs that weren&apos;t used in the selected season (switch to All-Time to see every peg).
             </p>
           </div>
         </div>

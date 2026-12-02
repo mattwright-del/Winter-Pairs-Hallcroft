@@ -49,25 +49,25 @@ const LOWEST_FIRST_KEYS: SortKey[] = [
 const AVERAGE_SORT_KEYS: SortKey[] = ['avgOz', 'avgSectionPos'];
 
 const SORT_OPTIONS: { key: SortKey; tableLabel: string; pillLabel: string }[] = [
+  { key: 'masterRank', tableLabel: 'Overall Rank', pillLabel: 'Overall Rank' },
+  { key: 'zoneRank', tableLabel: 'Zone Rank', pillLabel: 'Zone Rank' },
   { key: 'totalOz', tableLabel: 'Total Wt', pillLabel: 'Total Wt' },
   { key: 'avgOz', tableLabel: 'Avg Wt', pillLabel: 'Avg Wt' },
   { key: 'bestOz', tableLabel: 'Best Wt', pillLabel: 'Best Wt' },
   { key: 'avgSectionPos', tableLabel: 'Avg Sec', pillLabel: 'Avg Sec' },
   { key: 'sectionWins', tableLabel: 'Sec Wins', pillLabel: 'Sec Wins' },
-  { key: 'masterRank', tableLabel: 'Overall Rank', pillLabel: 'Overall Rank' },
-  { key: 'zoneRank', tableLabel: 'Zone Rank', pillLabel: 'Zone Rank' },
   { key: 'timesFished', tableLabel: 'Fished', pillLabel: 'Fished' },
   { key: 'sort_order', tableLabel: 'Peg', pillLabel: 'Peg #' },
 ];
 
 const TABLE_COLUMNS: { key: SortKey; label: string }[] = [
+  { key: 'masterRank', label: 'Overall Rank' },
+  { key: 'zoneRank', label: 'Zone Rank' },
   { key: 'totalOz', label: 'Total Wt' },
   { key: 'avgOz', label: 'Avg Wt' },
   { key: 'bestOz', label: 'Best Wt' },
   { key: 'avgSectionPos', label: 'Avg Sec' },
   { key: 'sectionWins', label: 'Sec Wins' },
-  { key: 'masterRank', label: 'Overall Rank' },
-  { key: 'zoneRank', label: 'Zone Rank' },
   { key: 'timesFished', label: 'Fished' },
 ];
 
@@ -138,13 +138,13 @@ export function PegsPage({ selectedSeason }: PegsPageProps) {
   const [lakeFilter, setLakeFilter] = useState<string>('ALL');
   const [search, setSearch] = useState('');
   const [customMinFished, setCustomMinFished] = useState<number | null>(null);
-  const [sortKey, setSortKey] = useState<SortKey>('totalOz');
-  const [sortAsc, setSortAsc] = useState(false);
+  const [sortKey, setSortKey] = useState<SortKey>('masterRank');
+  const [sortAsc, setSortAsc] = useState(true);
   const [selectedPegId, setSelectedPegId] = useState<string | null>(null);
 
   useEffect(() => {
-    setSortKey('totalOz');
-    setSortAsc(false);
+    setSortKey('masterRank');
+    setSortAsc(true);
     setCustomMinFished(null);
   }, [selectedSeason]);
 
@@ -461,14 +461,11 @@ export function PegsPage({ selectedSeason }: PegsPageProps) {
                   : filteredAndSorted.length}
                 )
               </h2>
-              <p className="text-[11px] text-slate-500 hidden sm:block">
-                Overall & Zone Ranks use all-time results • Avg sorts auto-filter low-sample pegs • Tap a peg for history
+              <p className="text-[11px] text-slate-500">
+                Sort by stat below • Tap any peg for full history
+                <br />
+                Change the season in the drop down above
               </p>
-           <p className="text-[11px] text-slate-500 sm:hidden">
-              Sort by stat below • Tap any peg for full history
-              <br />
-              Change the season in the drop down above
-            </p>
             </div>
 
             {activeMinFished > 1 && (
@@ -828,6 +825,20 @@ export function PegsPage({ selectedSeason }: PegsPageProps) {
                           </span>
                         </td>
                         <td
+                          className={`py-2.5 px-2 text-right text-xs font-bold text-indigo-700 tabular-nums whitespace-nowrap ${
+                            sortKey === 'masterRank' ? 'bg-amber-50/50 text-indigo-950' : ''
+                          }`}
+                        >
+                          {row.masterRank !== null ? `#${row.masterRank}` : '—'}
+                        </td>
+                        <td
+                          className={`py-2.5 px-2 text-right text-xs font-semibold text-slate-700 tabular-nums whitespace-nowrap ${
+                            sortKey === 'zoneRank' ? 'bg-amber-50/50 font-bold text-slate-950' : ''
+                          }`}
+                        >
+                          {row.zoneRank !== null ? `#${row.zoneRank}` : '—'}
+                        </td>
+                        <td
                           className={`py-2.5 px-2 text-right font-bold text-slate-950 tabular-nums whitespace-nowrap ${
                             sortKey === 'totalOz' ? 'bg-amber-50/50' : ''
                           }`}
@@ -867,20 +878,6 @@ export function PegsPage({ selectedSeason }: PegsPageProps) {
                           ) : (
                             <span className="text-xs text-slate-400">0</span>
                           )}
-                        </td>
-                        <td
-                          className={`py-2.5 px-2 text-right text-xs font-bold text-indigo-700 tabular-nums whitespace-nowrap ${
-                            sortKey === 'masterRank' ? 'bg-amber-50/50 text-indigo-950' : ''
-                          }`}
-                        >
-                          {row.masterRank !== null ? `#${row.masterRank}` : '—'}
-                        </td>
-                        <td
-                          className={`py-2.5 px-2 text-right text-xs font-semibold text-slate-700 tabular-nums whitespace-nowrap ${
-                            sortKey === 'zoneRank' ? 'bg-amber-50/50 font-bold text-slate-950' : ''
-                          }`}
-                        >
-                          {row.zoneRank !== null ? `#${row.zoneRank}` : '—'}
                         </td>
                         <td
                           className={`py-2.5 pl-2 pr-3 text-right text-xs text-slate-500 tabular-nums ${

@@ -377,12 +377,13 @@ export function AnglersPage({ selectedSeason }: AnglersPageProps) {
               )
             </h2>
             <p className="text-[11px] text-slate-500 hidden sm:block">
-              Tap any column to sort • Avg sorts auto-filter low-round anglers • Tap an angler for history
+               column to sort • Avg sorts auto-filter low-round anglers • Tap an angler for history
             </p>
             <p className="text-[11px] text-slate-500 sm:hidden">
-              Sort by stat below • Tap any angler for full history • 
-              Select the season from the drop down menu above
-            </p>
+  Sort by stat below • Tap any angler for full history
+  <br />
+  Select the season from the drop down menu above
+</p>>
           </div>
 
           {activeMinRounds > 1 && (

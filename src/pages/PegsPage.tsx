@@ -465,7 +465,7 @@ export function PegsPage({ selectedSeason }: PegsPageProps) {
                 Overall & Zone Ranks use all-time results • Avg sorts auto-filter low-sample pegs • Tap a peg for history
               </p>
               <p className="text-[11px] text-slate-500 sm:hidden">
-                Sort by stat below • Tap any peg for full history • Change the season/select all time above
+                Sort by stat below • Tap any peg for full history • Change the season in the drop down above
               </p>
             </div>
 

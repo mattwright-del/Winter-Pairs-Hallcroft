@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useState } from 'react';
 import {
   Award,
+  Info,
   MapPin,
   Search,
   X,
@@ -450,36 +451,46 @@ export function PegsPage({ selectedSeason }: PegsPageProps) {
 
       {/* Main Card Container */}
       <div className="bg-white rounded-2xl border border-slate-200 shadow-sm overflow-hidden">
-        <div className="px-4 py-3 border-b border-slate-100 flex items-center justify-between gap-2">
-          <div>
-            <h2 className="font-bold text-slate-900 text-sm sm:text-base">
-              Hallcroft Peg Rankings (
-              {isFiltered
-                ? `${filteredAndSorted.length} of ${lakeScopedPegs.length}`
-                : filteredAndSorted.length}
-              )
-            </h2>
-            <p className="text-[11px] text-slate-500 hidden sm:block">
-              Overall & Zone Ranks use all-time results • Avg sorts auto-filter low-sample pegs • Tap a peg for history
-            </p>
-            <p className="text-[11px] text-slate-500 sm:hidden">
-              Sort by stat below • Tap any peg for full history
-            </p>
+        <div className="px-4 py-3 border-b border-slate-100 space-y-2">
+          <div className="flex items-center justify-between gap-2">
+            <div>
+              <h2 className="font-bold text-slate-900 text-sm sm:text-base">
+                Hallcroft Peg Rankings (
+                {isFiltered
+                  ? `${filteredAndSorted.length} of ${lakeScopedPegs.length}`
+                  : filteredAndSorted.length}
+                )
+              </h2>
+              <p className="text-[11px] text-slate-500 hidden sm:block">
+                Overall & Zone Ranks use all-time results • Avg sorts auto-filter low-sample pegs • Tap a peg for history
+              </p>
+              <p className="text-[11px] text-slate-500 sm:hidden">
+                Sort by stat below • Tap any peg for full history
+              </p>
+            </div>
+
+            {activeMinFished > 1 && (
+              <button
+                type="button"
+                onClick={clearMinFilter}
+                title="Show all pegs including 1-time pegs"
+                className="shrink-0 inline-flex items-center gap-1 px-2.5 py-1 rounded-full text-[11px] font-semibold bg-amber-100 text-amber-900 hover:bg-amber-200 transition"
+              >
+                <span>
+                  {isAutoMinActive ? `Auto: ${activeMinFished}+` : `${activeMinFished}+ fished`}
+                </span>
+                <X className="w-3 h-3" />
+              </button>
+            )}
           </div>
 
-          {activeMinFished > 1 && (
-            <button
-              type="button"
-              onClick={clearMinFilter}
-              title="Show all pegs including 1-time pegs"
-              className="shrink-0 inline-flex items-center gap-1 px-2.5 py-1 rounded-full text-[11px] font-semibold bg-amber-100 text-amber-900 hover:bg-amber-200 transition"
-            >
-              <span>
-                {isAutoMinActive ? `Auto: ${activeMinFished}+` : `${activeMinFished}+ fished`}
-              </span>
-              <X className="w-3 h-3" />
-            </button>
-          )}
+          <div className="flex items-start gap-2 rounded-xl bg-indigo-50/70 border border-indigo-100 px-3 py-2 text-[11px] leading-relaxed text-slate-600">
+            <Info className="w-3.5 h-3.5 text-indigo-600 shrink-0 mt-0.5" />
+            <p>
+              <strong className="text-slate-800">Overall &amp; Zone Ranks:</strong>{' '}
+              Calculated from all-time results. Each match scores every peg 0–100 against the other pegs fished that same day (so tough winter days count equally), then smooths low-fished pegs so one-off big weights don&apos;t jump straight to the top.
+            </p>
+          </div>
         </div>
 
         {/* Mobile Sort Pills */}

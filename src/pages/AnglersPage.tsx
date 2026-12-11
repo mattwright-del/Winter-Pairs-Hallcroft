@@ -737,7 +737,11 @@ export function AnglersPage({ selectedSeason }: AnglersPageProps) {
               <div className="px-3 pb-2.5 pt-2 border-t border-indigo-200/60 space-y-1.5 text-[11px] leading-relaxed text-slate-600">
                 <p>
                   <strong className="text-slate-800">Expected Peg Weight:</strong>{' '}
-                  For every round, each peg gets a realistic expected weight based on how its recent history performed relative to its section (60% recent 5, 25% previous 5, 15% older) combined with how the other pegs in that exact 5-peg section fished on the day.
+                  For every round, each peg gets a realistic expected weight based on how it performed relative to its section in surrounding matches (60% closest 5, 25% next 5, 15% older), combined with how the other pegs in that exact 5-peg section fished on the day.
+                </p>
+                <p>
+                  <strong className="text-slate-800">Season Hindsight:</strong>{' '}
+                  Early in a campaign, expectations lean on past winters. As new rounds are logged, they automatically refine peg expectations across the whole season—so a historically poor peg that holds fish all winter (or an old flyer that switches off) is judged on its true form that year.
                 </p>
                 <p>
                   <strong className="text-slate-800">True Rank:</strong>{' '}

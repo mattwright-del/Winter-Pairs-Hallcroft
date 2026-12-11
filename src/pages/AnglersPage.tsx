@@ -11,6 +11,7 @@ import {
   ArrowUp,
   ArrowDown,
 } from 'lucide-react';
+import { useAdmin } from '../context/AdminContext';
 import { supabase } from '../lib/supabase';
 import { formatWeight } from '../lib/weights';
 import { calculateStats, formatOrdinal, type AnglerStatRow } from '../lib/stats';
@@ -172,6 +173,7 @@ function getPartnerHistory(row: AnglerStatRow): {
 }
 
 export function AnglersPage({ selectedSeason }: AnglersPageProps) {
+  const { isAdmin } = useAdmin();
   const isSeasonView = selectedSeason !== 'ALL';
 
   const [results, setResults] = useState<MatchResult[]>([]);
@@ -188,7 +190,7 @@ export function AnglersPage({ selectedSeason }: AnglersPageProps) {
   const [selectedAnglerId, setSelectedAnglerId] = useState<string | null>(null);
   const [showExplainer, setShowExplainer] = useState(false);
 
-  // Validator Modal State (Step 5 Testing)
+  // Validator Modal State (Step 5 Testing — Admin Only)
   const [showValidator, setShowValidator] = useState(false);
   const [validatorTab, setValidatorTab] = useState<'round' | 'leaderboard'>('round');
   const [validatorMatchId, setValidatorMatchId] = useState<string>('');
@@ -685,30 +687,34 @@ export function AnglersPage({ selectedSeason }: AnglersPageProps) {
               </p>
             </div>
 
-            <div className="flex items-center gap-1.5 shrink-0">
-              <button
-                type="button"
-                onClick={() => setShowValidator(true)}
-                className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-xl text-[11px] font-bold bg-slate-900 text-white hover:bg-slate-800 transition"
-              >
-                <Activity className="w-3.5 h-3.5 text-amber-400" />
-                <span>Validate Formula</span>
-              </button>
+            {(isAdmin || activeMinRounds > 1) && (
+              <div className="flex items-center gap-1.5 shrink-0">
+                {isAdmin && (
+                  <button
+                    type="button"
+                    onClick={() => setShowValidator(true)}
+                    className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-xl text-[11px] font-bold bg-slate-900 text-white hover:bg-slate-800 transition"
+                  >
+                    <Activity className="w-3.5 h-3.5 text-amber-400" />
+                    <span>Validate Formula</span>
+                  </button>
+                )}
 
-              {activeMinRounds > 1 && (
-                <button
-                  type="button"
-                  onClick={clearMinFilter}
-                  title="Show all anglers including 1-round anglers"
-                  className="inline-flex items-center gap-1 px-2.5 py-1 rounded-full text-[11px] font-semibold bg-amber-100 text-amber-900 hover:bg-amber-200 transition"
-                >
-                  <span>
-                    {isAutoMinActive ? `Auto: ${activeMinRounds}+` : `${activeMinRounds}+ rds`}
-                  </span>
-                  <X className="w-3 h-3" />
-                </button>
-              )}
-            </div>
+                {activeMinRounds > 1 && (
+                  <button
+                    type="button"
+                    onClick={clearMinFilter}
+                    title="Show all anglers including 1-round anglers"
+                    className="inline-flex items-center gap-1 px-2.5 py-1 rounded-full text-[11px] font-semibold bg-amber-100 text-amber-900 hover:bg-amber-200 transition"
+                  >
+                    <span>
+                      {isAutoMinActive ? `Auto: ${activeMinRounds}+` : `${activeMinRounds}+ rds`}
+                    </span>
+                    <X className="w-3 h-3" />
+                  </button>
+                )}
+              </div>
+            )}
           </div>
 
           {/* Expandable True Rank Explainer */}
@@ -1270,8 +1276,8 @@ export function AnglersPage({ selectedSeason }: AnglersPageProps) {
         </div>
       )}
 
-      {/* Step 5: True Rank Formula Validator Modal */}
-      {showValidator && (
+      {/* Step 5: True Rank Formula Validator Modal (Admin Mode Only) */}
+      {isAdmin && showValidator && (
         <div
           className="fixed inset-0 z-50 bg-slate-950/60 flex items-end sm:items-center justify-center p-0 sm:p-4"
           onClick={() => setShowValidator(false)}

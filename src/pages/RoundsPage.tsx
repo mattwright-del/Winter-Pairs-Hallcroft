@@ -4,8 +4,10 @@ import {
   Trophy,
   Award,
   Edit3,
+  FileText,
   Plus,
   Save,
+  Trash2,
   X,
   CheckCircle2,
   AlertCircle,
@@ -42,6 +44,80 @@ interface EntryRowState {
   isDnw: boolean;
 }
 
+interface ParsedPasteEntry {
+  lineNumber: number;
+  slotKey: string;
+  matchedRegularName: string;
+  inputRegularName: string;
+  isFuzzyMatch: boolean;
+  isSubstitute: boolean;
+  subName: string;
+  pegId: string;
+  pegLabel: string;
+  sectionName: string;
+  lbs: string;
+  oz: string;
+  isDnw: boolean;
+}
+
+interface PasteParseResult {
+  entries: ParsedPasteEntry[];
+  errors: string[];
+  warnings: string[];
+  totalOz: number;
+  subCount: number;
+  dnwCount: number;
+}
+
+const NICKNAME_GROUPS: string[][] = [
+  ['dave', 'david'],
+  ['dan', 'danny', 'daniel'],
+  ['rich', 'richard', 'rick', 'ricky', 'richie'],
+  ['steve', 'stephen', 'steven'],
+  ['andy', 'andrew', 'drew'],
+  ['rob', 'robert', 'bob', 'bobby', 'robbie'],
+  ['chris', 'christopher'],
+  ['matt', 'matty', 'matthew'],
+  ['pete', 'peter'],
+  ['mike', 'mick', 'micky', 'michael'],
+  ['kev', 'kevin'],
+  ['gaz', 'gary', 'garry'],
+  ['baz', 'barry', 'barrie'],
+  ['jim', 'jimmy', 'james', 'jamie'],
+  ['tom', 'tommy', 'thomas'],
+  ['bill', 'billy', 'will', 'william'],
+  ['tony', 'anthony', 'ant'],
+  ['joe', 'joey', 'joseph'],
+  ['jon', 'john', 'johnny', 'jonny', 'jonathan'],
+  ['al', 'alan', 'allan', 'alex', 'alexander'],
+  ['phil', 'philip', 'phillip'],
+  ['stu', 'stuart', 'stewart'],
+  ['nick', 'nicky', 'nicholas'],
+  ['ben', 'benny', 'benjamin'],
+  ['sam', 'sammy', 'samuel'],
+  ['ed', 'eddie', 'edward', 'ted'],
+  ['terry', 'terence', 'tel'],
+  ['mart', 'marty', 'martin', 'martyn'],
+  ['len', 'lenny', 'leonard'],
+  ['ken', 'kenny', 'kenneth'],
+  ['ron', 'ronnie', 'ronald'],
+  ['ray', 'raymond'],
+  ['des', 'desmond'],
+  ['les', 'leslie'],
+  ['mal', 'malc', 'malcolm'],
+  ['neil', 'neal'],
+  ['shaun', 'sean', 'shane'],
+  ['carl', 'karl'],
+  ['marc', 'mark'],
+  ['ian', 'iain'],
+  ['tim', 'timmy', 'timothy'],
+  ['greg', 'gregory'],
+  ['jeff', 'geoff', 'jeffrey', 'geoffrey'],
+  ['pat', 'patrick', 'paddy'],
+  ['josh', 'joshua'],
+  ['zac', 'zach', 'zachary', 'zak'],
+];
+
 function defaultSectionForPeg(peg: Peg | undefined): string {
   if (!peg) return '';
   const n = peg.sort_order;
@@ -66,6 +142,154 @@ function defaultSectionForPeg(peg: Peg | undefined): string {
   return peg.lake;
 }
 
+function normalizeText(str: string): string {
+  return str
+    .toLowerCase()
+    .replace(/['’`.-]/g, '')
+    .replace(/\s+/g, ' ')
+    .trim();
+}
+
+function normalizePegNumber(raw: string): string {
+  const cleaned = raw
+    .toLowerCase()
+    .replace(/^peg\s*/i, '')
+    .replace(/^#/, '')
+    .trim();
+  const num = Number(cleaned);
+  return Number.isInteger(num) && cleaned !== '' ? String(num) : cleaned;
+}
+
+function areFirstNamesEquivalent(a: string, b: string): boolean {
+  if (a === b) return true;
+  if ((a.length >= 3 && b.startsWith(a)) || (b.length >= 3 && a.startsWith(b))) {
+    return true;
+  }
+  return NICKNAME_GROUPS.some((grp) => grp.includes(a) && grp.includes(b));
+}
+
+function editDistance(a: string, b: string): number {
+  const dp: number[][] = Array.from({ length: a.length + 1 }, () =>
+    Array<number>(b.length + 1).fill(0)
+  );
+  for (let i = 0; i <= a.length; i++) dp[i][0] = i;
+  for (let j = 0; j <= b.length; j++) dp[0][j] = j;
+  for (let i = 1; i <= a.length; i++) {
+    for (let j = 1; j <= b.length; j++) {
+      const cost = a[i - 1] === b[j - 1] ? 0 : 1;
+      dp[i][j] = Math.min(
+        dp[i - 1][j] + 1,
+        dp[i][j - 1] + 1,
+        dp[i - 1][j - 1] + cost
+      );
+    }
+  }
+  return dp[a.length][b.length];
+}
+
+function parseAnglerSpec(raw: string): {
+  regularName: string;
+  isSubstitute: boolean;
+  subName: string;
+} {
+  const trimmed = raw.trim();
+
+  // Pattern 1: "Regular Name -> Sub Name" or "Regular Name => Sub Name"
+  const arrowMatch = trimmed.match(/^(.+?)\s*(?:->|=>)\s*(.+)$/);
+  if (arrowMatch) {
+    return {
+      regularName: arrowMatch[1].trim(),
+      isSubstitute: true,
+      subName: arrowMatch[2].trim(),
+    };
+  }
+
+  // Pattern 2: "Sub Name (sub for Regular Name)" or "Sub Name (for Regular Name)"
+  const parenMatch = trimmed.match(
+    /^(.+?)\s*[\(\[]\s*(?:sub(?:bed)?\s+for|stand[\s-]*in\s+for|for)\s+(.+?)\s*[\)\]]$/i
+  );
+  if (parenMatch) {
+    return {
+      regularName: parenMatch[2].trim(),
+      isSubstitute: true,
+      subName: parenMatch[1].trim(),
+    };
+  }
+
+  // Pattern 3: "SUB: Sub Name for Regular Name" or "Sub Name sub for Regular Name"
+  const inlineSubMatch = trimmed.match(
+    /^(?:sub\s*:\s*)?(.+?)\s+(?:sub(?:bed)?\s+for|stand[\s-]*in\s+for)\s+(.+)$/i
+  );
+  if (inlineSubMatch) {
+    return {
+      regularName: inlineSubMatch[2].trim(),
+      isSubstitute: true,
+      subName: inlineSubMatch[1].trim(),
+    };
+  }
+
+  return {
+    regularName: trimmed,
+    isSubstitute: false,
+    subName: '',
+  };
+}
+
+function parseWeightSpec(
+  raw: string
+): { lbs: string; oz: string; isDnw: boolean } | { error: string } {
+  const s = raw.trim().toLowerCase();
+  if (!s) return { error: 'Missing weight' };
+
+  if (
+    s === 'dnw' ||
+    s === 'd.n.w' ||
+    s === 'd.n.w.' ||
+    s === 'did not weigh' ||
+    s === 'blank' ||
+    s === 'nw' ||
+    s === 'n/w' ||
+    s === '-'
+  ) {
+    return { lbs: '0', oz: '0', isDnw: true };
+  }
+
+  // Explicit lb / oz labels: "17lb 09oz", "17lb", "9oz"
+  const hasLbOzWords = /lb|oz/.test(s);
+  if (hasLbOzWords) {
+    const lbMatch = s.match(/(\d+)\s*lbs?/);
+    const ozMatch = s.match(/(\d+)\s*ozs?/);
+    if (!lbMatch && !ozMatch) {
+      return { error: `Unrecognised weight "${raw}"` };
+    }
+    const lbs = lbMatch ? parseInt(lbMatch[1], 10) : 0;
+    const oz = ozMatch ? parseInt(ozMatch[1], 10) : 0;
+    if (oz > 15) return { error: `Ounces > 15 in "${raw}"` };
+    if (lbs === 0 && oz === 0) return { lbs: '0', oz: '0', isDnw: true };
+    return { lbs: String(lbs), oz: String(oz), isDnw: false };
+  }
+
+  // Separated pair: "17-09", "17.09", "17 09", "17/09"
+  const pairMatch = s.match(/^(\d+)\s*[-./:\s]\s*(\d+)$/);
+  if (pairMatch) {
+    const lbs = parseInt(pairMatch[1], 10);
+    const oz = parseInt(pairMatch[2], 10);
+    if (oz > 15) return { error: `Ounces > 15 in "${raw}"` };
+    if (lbs === 0 && oz === 0) return { lbs: '0', oz: '0', isDnw: true };
+    return { lbs: String(lbs), oz: String(oz), isDnw: false };
+  }
+
+  // Single integer pounds: "17" or "0"
+  const intMatch = s.match(/^(\d+)$/);
+  if (intMatch) {
+    const lbs = parseInt(intMatch[1], 10);
+    if (lbs === 0) return { lbs: '0', oz: '0', isDnw: true };
+    return { lbs: String(lbs), oz: '0', isDnw: false };
+  }
+
+  return { error: `Unrecognised weight "${raw}"` };
+}
+
 export function RoundsPage({ seasons, selectedSeason }: RoundsPageProps) {
   const { isAdmin } = useAdmin();
 
@@ -73,6 +297,7 @@ export function RoundsPage({ seasons, selectedSeason }: RoundsPageProps) {
   const [pairs, setPairs] = useState<Pair[]>([]);
   const [pegs, setPegs] = useState<Peg[]>([]);
   const [results, setResults] = useState<MatchResult[]>([]);
+  const [seasonPegSections, setSeasonPegSections] = useState>(new Map());
   const [selectedMatchId, setSelectedMatchId] = useState<string | null>(null);
   const [viewMode, setViewMode] = useState<'pairs' | 'sections'>('pairs');
   const [loading, setLoading] = useState(true);
@@ -82,11 +307,15 @@ export function RoundsPage({ seasons, selectedSeason }: RoundsPageProps) {
   const [newRoundNumber, setNewRoundNumber] = useState('2');
   const [newRoundDate, setNewRoundDate] = useState(() => new Date().toISOString().slice(0, 10));
 
-  // Data Entry mode
+  // Data Entry & Bulk Paste mode
   const [isEditing, setIsEditing] = useState(false);
   const [entryRows, setEntryRows] = useState<Record<string, EntryRowState>>({});
+  const [showBulkPaste, setShowBulkPaste] = useState(false);
+  const [bulkText, setBulkText] = useState('');
   const [saving, setSaving] = useState(false);
-  const [feedback, setFeedback] = useState<{ type: 'success' | 'error'; text: string } | null>(null);
+  const [feedback, setFeedback] = useState<{ type: 'success' | 'error'; text: string } | null>(
+    null
+  );
 
   const activeSeasonId =
     selectedSeason === 'ALL'
@@ -125,15 +354,32 @@ export function RoundsPage({ seasons, selectedSeason }: RoundsPageProps) {
     setPairs((pairData ?? []) as Pair[]);
     setPegs((pegData ?? []) as Peg[]);
 
+    // Learn peg -> section_name mappings already used in this season (e.g. Round 1)
     if (typedMatches.length > 0) {
+      const mIds = typedMatches.map((m) => m.id);
+      const { data: secRows } = await supabase
+        .from('match_results')
+        .select('peg_id, section_name')
+        .in('match_id', mIds);
+
+      const secMap = new Map<string, string>();
+      for (const row of (secRows ?? []) as {
+        peg_id: string | null;
+        section_name: string | null;
+      }[]) {
+        if (row.peg_id && row.section_name) {
+          secMap.set(row.peg_id, row.section_name);
+        }
+      }
+      setSeasonPegSections(secMap);
+
       const nextNum = Math.max(...typedMatches.map((m) => m.round_number)) + 1;
       setNewRoundNumber(String(nextNum));
       setSelectedMatchId((prev) =>
-        prev && typedMatches.some((m) => m.id === prev)
-          ? prev
-          : typedMatches[0].id
+        prev && typedMatches.some((m) => m.id === prev) ? prev : typedMatches[0].id
       );
     } else {
+      setSeasonPegSections(new Map());
       setSelectedMatchId(null);
       setNewRoundNumber('1');
     }
@@ -160,6 +406,7 @@ export function RoundsPage({ seasons, selectedSeason }: RoundsPageProps) {
 
   useEffect(() => {
     setIsEditing(false);
+    setShowBulkPaste(false);
     setFeedback(null);
     void loadMatchResults(selectedMatchId);
   }, [selectedMatchId, loadMatchResults]);
@@ -172,16 +419,22 @@ export function RoundsPage({ seasons, selectedSeason }: RoundsPageProps) {
     return map;
   }, [pegs]);
 
+  const resolveSectionForPeg = useCallback(
+    (peg: Peg | undefined): string => {
+      if (!peg) return '';
+      return seasonPegSections.get(peg.id) ?? defaultSectionForPeg(peg);
+    },
+    [seasonPegSections]
+  );
+
   // Pair standings for the selected round
   const pairRoundResults = useMemo(() => {
     const rows = pairs.map((pair) => {
       const pairRes = results.filter((r) => r.pair_id === pair.id);
       const totalOz = pairRes.reduce((sum, r) => sum + (r.is_dnw ? 0 : r.total_weight_oz), 0);
       const hasSub = pairRes.some((r) => r.is_substitute);
-      const a1HadSub =
-        hasSub && !pairRes.some((r) => r.angler_id === pair.angler_1_id);
-      const a2HadSub =
-        hasSub && !pairRes.some((r) => r.angler_id === pair.angler_2_id);
+      const a1HadSub = hasSub && !pairRes.some((r) => r.angler_id === pair.angler_1_id);
+      const a2HadSub = hasSub && !pairRes.some((r) => r.angler_id === pair.angler_2_id);
 
       return {
         pair,
@@ -220,16 +473,13 @@ export function RoundsPage({ seasons, selectedSeason }: RoundsPageProps) {
         const sorted = [...list].sort(
           (a, b) => (a.peg?.sort_order ?? 999) - (b.peg?.sort_order ?? 999)
         );
-        const topOz = Math.max(
-          0,
-          ...sorted.map((r) => (r.is_dnw ? 0 : r.total_weight_oz))
-        );
+        const topOz = Math.max(0, ...sorted.map((r) => (r.is_dnw ? 0 : r.total_weight_oz)));
         return { sectionName, rows: sorted, topOz };
       })
       .sort((a, b) => a.sectionName.localeCompare(b.sectionName));
   }, [results]);
 
-  function openDataEntry() {
+  function openDataEntry(openPasteImmediately = false) {
     const draft: Record<string, EntryRowState> = {};
 
     for (const pair of pairs) {
@@ -257,6 +507,7 @@ export function RoundsPage({ seasons, selectedSeason }: RoundsPageProps) {
       for (const slot of slots) {
         const r = slot.res;
         const isSub = Boolean(r && (r.is_substitute || r.angler_id !== slot.defaultId));
+        const existingPeg = r?.peg_id ? pegMap.get(r.peg_id) : undefined;
         draft[slot.slotKey] = {
           existingResultId: r?.id ?? null,
           pairId: pair.id,
@@ -265,7 +516,7 @@ export function RoundsPage({ seasons, selectedSeason }: RoundsPageProps) {
           isSubstitute: isSub,
           subName: isSub ? (r?.angler?.name ?? '') : '',
           pegId: r?.peg_id ?? '',
-          sectionName: r?.section_name ?? '',
+          sectionName: r?.section_name ?? (existingPeg ? resolveSectionForPeg(existingPeg) : ''),
           lbs: r ? String(r.weight_lbs) : '',
           oz: r ? String(r.weight_oz) : '',
           isDnw: r?.is_dnw ?? false,
@@ -276,6 +527,9 @@ export function RoundsPage({ seasons, selectedSeason }: RoundsPageProps) {
     setEntryRows(draft);
     setFeedback(null);
     setIsEditing(true);
+    if (openPasteImmediately) {
+      setShowBulkPaste(true);
+    }
   }
 
   function updateEntryRow(slotKey: string, patch: Partial<EntryRowState>) {
@@ -283,13 +537,333 @@ export function RoundsPage({ seasons, selectedSeason }: RoundsPageProps) {
       const current = prev[slotKey];
       if (!current) return prev;
       const next = { ...current, ...patch };
-      if (patch.pegId !== undefined) {
+      if (patch.pegId !== undefined && patch.sectionName === undefined) {
         const peg = pegMap.get(patch.pegId);
-        next.sectionName = defaultSectionForPeg(peg);
+        next.sectionName = resolveSectionForPeg(peg);
       }
       return { ...prev, [slotKey]: next };
     });
   }
+
+  function clearAllEntryRows() {
+    setEntryRows((prev) => {
+      const cleared: Record<string, EntryRowState> = {};
+      for (const [k, row] of Object.entries(prev)) {
+        cleared[k] = {
+          ...row,
+          isSubstitute: false,
+          subName: '',
+          pegId: '',
+          sectionName: '',
+          lbs: '',
+          oz: '',
+          isDnw: false,
+        };
+      }
+      return cleared;
+    });
+  }
+
+  // Match an angler name against all 58 slots (exact -> nickname -> unique surname/typo)
+  const matchAnglerSlot = useCallback(
+    (
+      rawName: string
+    ): { slotKey: string; regularName: string; isFuzzy: boolean } | null => {
+      const slots = Object.entries(entryRows).map(([slotKey, row]) => ({
+        slotKey,
+        name: row.defaultAnglerName,
+        norm: normalizeText(row.defaultAnglerName),
+      }));
+
+      const targetNorm = normalizeText(rawName);
+      if (!targetNorm) return null;
+
+      // 1. Exact normalized match
+      const exact = slots.find((s) => s.norm === targetNorm);
+      if (exact) {
+        return { slotKey: exact.slotKey, regularName: exact.name, isFuzzy: false };
+      }
+
+      const targetParts = targetNorm.split(' ');
+      const targetFirst = targetParts[0] ?? '';
+      const targetLast = targetParts.slice(1).join(' ');
+
+      // 2. Nickname + surname match (e.g. Rich Wilson -> Richard Wilson)
+      if (targetLast) {
+        const nickMatches = slots.filter((s) => {
+          const sp = s.norm.split(' ');
+          const sFirst = sp[0] ?? '';
+          const sLast = sp.slice(1).join(' ');
+          const lastClose =
+            sLast === targetLast ||
+            (sLast.length >= 4 && targetLast.length >= 4 && editDistance(sLast, targetLast) <= 1);
+          return lastClose && areFirstNamesEquivalent(targetFirst, sFirst);
+        });
+        if (nickMatches.length === 1) {
+          return {
+            slotKey: nickMatches[0].slotKey,
+            regularName: nickMatches[0].name,
+            isFuzzy: true,
+          };
+        }
+
+        // 3. Same first initial + exact surname if unique
+        const initialMatches = slots.filter((s) => {
+          const sp = s.norm.split(' ');
+          const sFirst = sp[0] ?? '';
+          const sLast = sp.slice(1).join(' ');
+          return sLast === targetLast && sFirst[0] === targetFirst[0];
+        });
+        if (initialMatches.length === 1) {
+          return {
+            slotKey: initialMatches[0].slotKey,
+            regularName: initialMatches[0].name,
+            isFuzzy: true,
+          };
+        }
+      }
+
+      // 4. Small typo tolerance (<= 2 edits on full name) if unique
+      const typoMatches = slots.filter(
+        (s) => targetNorm.length >= 6 && editDistance(s.norm, targetNorm) <= 2
+      );
+      if (typoMatches.length === 1) {
+        return {
+          slotKey: typoMatches[0].slotKey,
+          regularName: typoMatches[0].name,
+          isFuzzy: true,
+        };
+      }
+
+      return null;
+    },
+    [entryRows]
+  );
+
+  // Match lake + peg number against `pegs`
+  const matchPeg = useCallback(
+    (rawLake: string, rawPeg: string): Peg | null => {
+      const lakeNorm = rawLake.toLowerCase().trim();
+      const pegNumNorm = normalizePegNumber(rawPeg);
+      if (!pegNumNorm) return null;
+
+      const matchingNum = pegs.filter((p) => normalizePegNumber(p.peg_number) === pegNumNorm);
+      if (matchingNum.length === 0) return null;
+
+      if (lakeNorm.includes('croft') || lakeNorm === 'cr') {
+        return matchingNum.find((p) => p.lake === 'Croft') ?? null;
+      }
+      if (lakeNorm.includes('bridge') || lakeNorm === 'bo' || lakeNorm === 'br') {
+        return matchingNum.find((p) => p.lake.toLowerCase().includes('bridge')) ?? null;
+      }
+      if (lakeNorm.includes('island') || lakeNorm === 'mi') {
+        return matchingNum.find((p) => p.lake === 'Moat (Island)') ?? null;
+      }
+      if (lakeNorm.includes('moat') || lakeNorm === 'mo') {
+        if (lakeNorm.includes('outer') || lakeNorm === 'mo') {
+          return matchingNum.find((p) => p.lake === 'Moat (Outer)') ?? null;
+        }
+        const moatCandidates = matchingNum.filter((p) =>
+          p.lake.toLowerCase().includes('moat')
+        );
+        if (moatCandidates.length === 1) return moatCandidates[0];
+        return (
+          moatCandidates.find((p) => seasonPegSections.has(p.id)) ??
+          moatCandidates.find((p) => p.lake === 'Moat (Outer)') ??
+          moatCandidates[0] ??
+          null
+        );
+      }
+
+      return null;
+    },
+    [pegs, seasonPegSections]
+  );
+
+  // Live Bulk Paste Parser & Validator
+  const bulkPreview = useMemo<PasteParseResult>(() => {
+    const entries: ParsedPasteEntry[] = [];
+    const errors: string[] = [];
+    const warnings: string[] = [];
+    const seenSlots = new Map<string, number>();
+
+    if (!bulkText.trim()) {
+      return { entries, errors, warnings, totalOz: 0, subCount: 0, dnwCount: 0 };
+    }
+
+    const lines = bulkText.split(/\r?\n/);
+    lines.forEach((rawLine, idx) => {
+      const lineNumber = idx + 1;
+      const trimmed = rawLine.trim();
+      if (!trimmed || trimmed.startsWith('#') || trimmed.startsWith('//')) return;
+
+      const cols = (trimmed.includes('|') ? trimmed.split('|') : trimmed.split('\t')).map((c) =>
+        c.trim()
+      );
+
+      // Skip header lines like "Angler | Lake | Peg | Weight"
+      if (
+        idx === 0 &&
+        cols[0]?.toLowerCase().includes('angler') &&
+        cols.some((c) => c.toLowerCase().includes('weight'))
+      ) {
+        return;
+      }
+
+      let anglerCol = '';
+      let lakeCol = '';
+      let pegCol = '';
+      let weightCol = '';
+      let sectionCol = '';
+
+      if (cols.length >= 4) {
+        [anglerCol, lakeCol, pegCol, weightCol] = cols;
+        sectionCol = cols[4] ?? '';
+      } else if (cols.length === 3) {
+        // Support 3-column shorthand: "Angler | Bridge 26 | 14lb 6oz"
+        anglerCol = cols[0];
+        weightCol = cols[2];
+        const lpMatch = cols[1].match(/^(.+?)\s+(?:peg\s*)?#?(\d+[a-z]?)$/i);
+        if (lpMatch) {
+          lakeCol = lpMatch[1];
+          pegCol = lpMatch[2];
+        } else {
+          errors.push(`Line ${lineNumber}: Could not split lake & peg from "${cols[1]}"`);
+          return;
+        }
+      } else {
+        errors.push(
+          `Line ${lineNumber}: Expected "Angler | Lake | Peg | Weight" — got "${trimmed}"`
+        );
+        return;
+      }
+
+      const anglerSpec = parseAnglerSpec(anglerCol);
+      const slotMatch = matchAnglerSlot(anglerSpec.regularName);
+      if (!slotMatch) {
+        errors.push(`Line ${lineNumber}: Angler "${anglerSpec.regularName}" not found in pairs`);
+        return;
+      }
+
+      const peg = matchPeg(lakeCol, pegCol);
+      if (!peg) {
+        errors.push(`Line ${lineNumber}: Peg "${lakeCol} ${pegCol}" not found in database`);
+        return;
+      }
+
+      const weightParsed = parseWeightSpec(weightCol);
+      if ('error' in weightParsed) {
+        errors.push(`Line ${lineNumber} (${slotMatch.regularName}): ${weightParsed.error}`);
+        return;
+      }
+
+      if (slotMatch.isFuzzy) {
+        warnings.push(
+          `Line ${lineNumber}: Matched "${anglerSpec.regularName}" → ${slotMatch.regularName}`
+        );
+      }
+
+      const prevLine = seenSlots.get(slotMatch.slotKey);
+      if (prevLine !== undefined) {
+        warnings.push(
+          `Line ${lineNumber}: Duplicate entry for ${slotMatch.regularName} (overwriting line ${prevLine})`
+        );
+      }
+      seenSlots.set(slotMatch.slotKey, lineNumber);
+
+      entries.push({
+        lineNumber,
+        slotKey: slotMatch.slotKey,
+        matchedRegularName: slotMatch.regularName,
+        inputRegularName: anglerSpec.regularName,
+        isFuzzyMatch: slotMatch.isFuzzy,
+        isSubstitute: anglerSpec.isSubstitute,
+        subName: anglerSpec.subName,
+        pegId: peg.id,
+        pegLabel: `${peg.lake} — Peg ${peg.peg_number}`,
+        sectionName: sectionCol || resolveSectionForPeg(peg),
+        lbs: weightParsed.lbs,
+        oz: weightParsed.oz,
+        isDnw: weightParsed.isDnw,
+      });
+    });
+
+    // Deduplicate by slotKey (keeping latest line if duplicated)
+    const finalBySlot = new Map<string, ParsedPasteEntry>();
+    for (const entry of entries) {
+      finalBySlot.set(entry.slotKey, entry);
+    }
+    const deduped = Array.from(finalBySlot.values());
+
+    const totalOz = deduped.reduce(
+      (sum, e) => sum + (e.isDnw ? 0 : toTotalOz(Number(e.lbs || 0), Number(e.oz || 0))),
+      0
+    );
+    const subCount = deduped.filter((e) => e.isSubstitute).length;
+    const dnwCount = deduped.filter((e) => e.isDnw).length;
+
+    return {
+      entries: deduped,
+      errors,
+      warnings,
+      totalOz,
+      subCount,
+      dnwCount,
+    };
+  }, [bulkText, matchAnglerSlot, matchPeg, resolveSectionForPeg]);
+
+  function applyBulkPaste() {
+    if (bulkPreview.entries.length === 0) return;
+
+    setEntryRows((prev) => {
+      const next = { ...prev };
+      for (const item of bulkPreview.entries) {
+        const current = next[item.slotKey];
+        if (!current) continue;
+        next[item.slotKey] = {
+          ...current,
+          isSubstitute: item.isSubstitute,
+          subName: item.isSubstitute ? item.subName : '',
+          pegId: item.pegId,
+          sectionName: item.sectionName,
+          lbs: item.lbs,
+          oz: item.oz,
+          isDnw: item.isDnw,
+        };
+      }
+      return next;
+    });
+
+    setShowBulkPaste(false);
+    setFeedback({
+      type: 'success',
+      text: `Pre-filled ${bulkPreview.entries.length} anglers (${formatWeight(
+        bulkPreview.totalOz
+      )} total). Check pair totals below, then click Save All.`,
+    });
+  }
+
+  // Track filled vs missing anglers in the active Weigh-In Sheet
+  const sheetAudit = useMemo(() => {
+    const rows = Object.values(entryRows);
+    const totalSlots = rows.length;
+    const missingNames: string[] = [];
+    let filledCount = 0;
+    let totalOz = 0;
+
+    for (const r of rows) {
+      const hasWeight = r.lbs.trim() !== '' || r.oz.trim() !== '';
+      const isFilled = r.pegId !== '' && (hasWeight || r.isDnw);
+      if (isFilled) {
+        filledCount++;
+        totalOz += r.isDnw ? 0 : toTotalOz(Number(r.lbs || 0), Number(r.oz || 0));
+      } else {
+        missingNames.push(r.defaultAnglerName);
+      }
+    }
+
+    return { totalSlots, filledCount, missingNames, totalOz };
+  }, [entryRows]);
 
   async function handleSaveEntries() {
     if (!selectedMatchId) return;
@@ -391,6 +965,7 @@ export function RoundsPage({ seasons, selectedSeason }: RoundsPageProps) {
       .update({ is_completed: payload.length > 0 })
       .eq('id', selectedMatchId);
 
+    await loadSeasonData();
     await loadMatchResults(selectedMatchId);
     setSaving(false);
     setIsEditing(false);
@@ -494,33 +1069,69 @@ export function RoundsPage({ seasons, selectedSeason }: RoundsPageProps) {
       ) : isEditing ? (
         /* ADMIN DATA ENTRY SHEET */
         <div className="space-y-3">
-          <div className="sticky top-14 z-20 bg-slate-900 text-white rounded-2xl p-3.5 shadow-md flex items-center justify-between gap-2">
-            <div>
-              <h2 className="font-bold text-sm sm:text-base">
-                Weigh-In Sheet — {selectedMatch.title ?? `Round ${selectedMatch.round_number}`}
-              </h2>
-              <p className="text-[11px] text-slate-300">
-                Enter peg &amp; weight for each angler ({pairs.length} pairs)
-              </p>
+          <div className="sticky top-14 z-20 bg-slate-900 text-white rounded-2xl p-3.5 shadow-md space-y-2.5">
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <div>
+                <h2 className="font-bold text-sm sm:text-base">
+                  Weigh-In Sheet — {selectedMatch.title ?? `Round ${selectedMatch.round_number}`}
+                </h2>
+                <p className="text-[11px] text-slate-300">
+                  Filled:{' '}
+                  <strong className="text-white">
+                    {sheetAudit.filledCount} / {sheetAudit.totalSlots}
+                  </strong>{' '}
+                  anglers • Total:{' '}
+                  <strong className="text-amber-300">{formatWeight(sheetAudit.totalOz)}</strong>
+                </p>
+              </div>
+
+              <div className="flex items-center gap-1.5 flex-wrap">
+                <button
+                  type="button"
+                  onClick={() => setShowBulkPaste(true)}
+                  className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg bg-indigo-500 text-white text-xs font-bold hover:bg-indigo-400 transition"
+                >
+                  <FileText className="w-3.5 h-3.5" />
+                  Bulk Paste
+                </button>
+                <button
+                  type="button"
+                  onClick={clearAllEntryRows}
+                  title="Clear all rows on this sheet"
+                  className="p-1.5 rounded-lg bg-slate-800 text-slate-300 hover:text-rose-300 hover:bg-slate-700 transition"
+                >
+                  <Trash2 className="w-3.5 h-3.5" />
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setIsEditing(false)}
+                  className="px-2.5 py-1.5 rounded-lg bg-slate-800 text-slate-200 text-xs font-semibold hover:bg-slate-700"
+                >
+                  Cancel
+                </button>
+                <button
+                  type="button"
+                  disabled={saving}
+                  onClick={() => void handleSaveEntries()}
+                  className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-amber-400 text-slate-950 text-xs font-bold hover:bg-amber-300 disabled:opacity-50"
+                >
+                  <Save className="w-3.5 h-3.5" />
+                  {saving ? 'Saving...' : 'Save All'}
+                </button>
+              </div>
             </div>
-            <div className="flex items-center gap-2">
-              <button
-                type="button"
-                onClick={() => setIsEditing(false)}
-                className="px-3 py-1.5 rounded-lg bg-slate-800 text-slate-200 text-xs font-semibold hover:bg-slate-700"
-              >
-                Cancel
-              </button>
-              <button
-                type="button"
-                disabled={saving}
-                onClick={() => void handleSaveEntries()}
-                className="inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-lg bg-amber-400 text-slate-950 text-xs font-bold hover:bg-amber-300 disabled:opacity-50"
-              >
-                <Save className="w-3.5 h-3.5" />
-                {saving ? 'Saving...' : 'Save All'}
-              </button>
-            </div>
+
+            {sheetAudit.filledCount > 0 && sheetAudit.missingNames.length > 0 && (
+              <div className="text-[11px] bg-slate-800/90 border border-slate-700 rounded-xl px-2.5 py-1.5 text-amber-200">
+                <strong className="text-amber-300">
+                  Missing ({sheetAudit.missingNames.length}):
+                </strong>{' '}
+                {sheetAudit.missingNames.slice(0, 10).join(', ')}
+                {sheetAudit.missingNames.length > 10
+                  ? ` +${sheetAudit.missingNames.length - 10} more`
+                  : ''}
+              </div>
+            )}
           </div>
 
           <div className="space-y-2.5">
@@ -584,8 +1195,8 @@ export function RoundsPage({ seasons, selectedSeason }: RoundsPageProps) {
                         )}
                       </div>
 
-                      {/* Peg Dropdown */}
-                      <div className="sm:col-span-4">
+                      {/* Peg Dropdown + Editable Section Pill */}
+                      <div className="sm:col-span-4 space-y-1">
                         <select
                           value={row.pegId}
                           onChange={(e) => updateEntryRow(key, { pegId: e.target.value })}
@@ -608,6 +1219,15 @@ export function RoundsPage({ seasons, selectedSeason }: RoundsPageProps) {
                             }
                           )}
                         </select>
+                        {row.pegId && (
+                          <input
+                            type="text"
+                            value={row.sectionName}
+                            onChange={(e) => updateEntryRow(key, { sectionName: e.target.value })}
+                            placeholder="Section name..."
+                            className="w-full px-2 py-0.5 text-[10.5px] text-slate-600 bg-white/80 border border-slate-200 rounded-md"
+                          />
+                        )}
                       </div>
 
                       {/* Weight lbs / oz / DNW */}
@@ -661,7 +1281,7 @@ export function RoundsPage({ seasons, selectedSeason }: RoundsPageProps) {
               </p>
             </div>
 
-            <div className="flex items-center gap-2">
+            <div className="flex items-center gap-2 flex-wrap">
               <div className="inline-flex rounded-xl bg-slate-100 p-1 text-xs font-semibold">
                 <button
                   type="button"
@@ -688,14 +1308,24 @@ export function RoundsPage({ seasons, selectedSeason }: RoundsPageProps) {
               </div>
 
               {isAdmin && (
-                <button
-                  type="button"
-                  onClick={openDataEntry}
-                  className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-slate-900 text-white text-xs font-semibold hover:bg-slate-800"
-                >
-                  <Edit3 className="w-3.5 h-3.5" />
-                  Enter Weights
-                </button>
+                <>
+                  <button
+                    type="button"
+                    onClick={() => openDataEntry(true)}
+                    className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-indigo-600 text-white text-xs font-semibold hover:bg-indigo-500"
+                  >
+                    <FileText className="w-3.5 h-3.5" />
+                    Bulk Paste
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => openDataEntry(false)}
+                    className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-slate-900 text-white text-xs font-semibold hover:bg-slate-800"
+                  >
+                    <Edit3 className="w-3.5 h-3.5" />
+                    Enter Weights
+                  </button>
+                </>
               )}
             </div>
           </div>
@@ -781,7 +1411,7 @@ export function RoundsPage({ seasons, selectedSeason }: RoundsPageProps) {
                                 )}
                                 {r.peg && (
                                   <span className="text-[11px] text-slate-400">
-                                    • {r.peg.lake} {r.peg.peg_number}
+                                    - {r.peg.lake} {r.peg.peg_number}
                                   </span>
                                 )}
                               </div>
@@ -888,9 +1518,7 @@ export function RoundsPage({ seasons, selectedSeason }: RoundsPageProps) {
                 >
                   <div className="px-3.5 py-2.5 bg-slate-900 text-white text-xs font-bold flex items-center justify-between">
                     <span>{sec.sectionName}</span>
-                    <span className="text-amber-400">
-                      {sec.rows.length} pegs
-                    </span>
+                    <span className="text-amber-400">{sec.rows.length} pegs</span>
                   </div>
                   <div className="divide-y divide-slate-100">
                     {sec.rows.map((r) => {
@@ -935,6 +1563,116 @@ export function RoundsPage({ seasons, selectedSeason }: RoundsPageProps) {
               ))}
             </div>
           )}
+        </div>
+      )}
+
+      {/* Bulk Paste Pre-Fill Modal */}
+      {showBulkPaste && (
+        <div
+          className="fixed inset-0 z-50 bg-slate-950/60 flex items-end sm:items-center justify-center p-0 sm:p-4"
+          onClick={() => setShowBulkPaste(false)}
+        >
+          <div
+            className="bg-white rounded-t-2xl sm:rounded-2xl border border-slate-200 shadow-2xl w-full max-w-xl h-[88vh] sm:h-auto sm:max-h-[88vh] flex flex-col overflow-hidden"
+            onClick={(e) => e.stopPropagation()}
+          >
+            <div className="px-5 py-4 bg-slate-900 text-white flex items-start justify-between gap-3 shrink-0">
+              <div>
+                <h3 className="text-base sm:text-lg font-bold">
+                  Bulk Paste — {selectedMatch?.title ?? 'Round'}
+                </h3>
+                <p className="text-[11px] text-slate-300 mt-0.5">
+                  One angler per line: <code>Angler | Lake | Peg | Weight</code> (use{' '}
+                  <code>Regular -&gt; Sub Name</code> for stand-ins)
+                </p>
+              </div>
+              <button
+                type="button"
+                onClick={() => setShowBulkPaste(false)}
+                className="p-1.5 rounded-lg bg-slate-800 text-slate-300 hover:text-white shrink-0"
+              >
+                <X className="w-4 h-4" />
+              </button>
+            </div>
+
+            <div className="flex-1 p-4 overflow-y-auto space-y-3">
+              <textarea
+                value={bulkText}
+                onChange={(e) => setBulkText(e.target.value)}
+                rows={10}
+                placeholder={`Dan Taylor | Moat (Outer) | 24 | 17lb 09oz\nKeith Clifton -> Jake Dye | Bridge (Outer) | 26 | 10lb 14oz\nAndy Oldham | Croft | 6 | DNW`}
+                className="w-full p-3 text-xs font-mono bg-slate-50 border border-slate-300 rounded-xl focus:outline-none focus:ring-2 focus:ring-slate-900"
+              />
+
+              {bulkText.trim().length > 0 && (
+                <div className="space-y-2 text-xs">
+                  <div className="flex items-center justify-between flex-wrap gap-2 bg-slate-100 border border-slate-200 rounded-xl px-3 py-2">
+                    <span className="font-bold text-slate-900">
+                      Matched: {bulkPreview.entries.length} anglers
+                      {bulkPreview.subCount > 0 ? ` • ${bulkPreview.subCount} subs` : ''}
+                      {bulkPreview.dnwCount > 0 ? ` • ${bulkPreview.dnwCount} DNW` : ''}
+                    </span>
+                    <span className="font-bold text-emerald-700 tabular-nums">
+                      Total: {formatWeight(bulkPreview.totalOz)}
+                    </span>
+                  </div>
+
+                  {bulkPreview.errors.length > 0 && (
+                    <div className="bg-red-50 border border-red-200 text-red-800 rounded-xl p-3 space-y-1">
+                      <div className="font-bold">
+                        Unmatched / Errors ({bulkPreview.errors.length}):
+                      </div>
+                      <ul className="list-disc pl-4 space-y-0.5 text-[11px]">
+                        {bulkPreview.errors.map((err, i) => (
+                          <li key={i}>{err}</li>
+                        ))}
+                      </ul>
+                    </div>
+                  )}
+
+                  {bulkPreview.warnings.length > 0 && (
+                    <div className="bg-amber-50 border border-amber-200 text-amber-900 rounded-xl p-3 space-y-1">
+                      <div className="font-bold">
+                        Auto-Matched Notes ({bulkPreview.warnings.length}):
+                      </div>
+                      <ul className="list-disc pl-4 space-y-0.5 text-[11px]">
+                        {bulkPreview.warnings.map((w, i) => (
+                          <li key={i}>{w}</li>
+                        ))}
+                      </ul>
+                    </div>
+                  )}
+                </div>
+              )}
+            </div>
+
+            <div className="px-4 py-3 bg-slate-50 border-t border-slate-200 flex items-center justify-between gap-2 shrink-0">
+              <button
+                type="button"
+                onClick={() => setBulkText('')}
+                className="px-3 py-2 rounded-xl text-xs font-semibold text-slate-600 hover:bg-slate-200/70"
+              >
+                Clear Text
+              </button>
+              <div className="flex items-center gap-2">
+                <button
+                  type="button"
+                  onClick={() => setShowBulkPaste(false)}
+                  className="px-3.5 py-2 rounded-xl text-xs font-semibold bg-white border border-slate-300 text-slate-700 hover:bg-slate-100"
+                >
+                  Cancel
+                </button>
+                <button
+                  type="button"
+                  disabled={bulkPreview.entries.length === 0}
+                  onClick={applyBulkPaste}
+                  className="px-4 py-2 rounded-xl text-xs font-bold bg-slate-900 text-white hover:bg-slate-800 disabled:opacity-40"
+                >
+                  Apply {bulkPreview.entries.length} Rows to Sheet
+                </button>
+              </div>
+            </div>
+          </div>
         </div>
       )}
 

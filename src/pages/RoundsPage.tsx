@@ -44,6 +44,14 @@ interface EntryRowState {
   isDnw: boolean;
 }
 
+type PegSectionMap = Record<string, string>;
+type EntryRowMap = Record<string, EntryRowState>;
+
+interface FeedbackMessage {
+  type: 'success' | 'error';
+  text: string;
+}
+
 interface ParsedPasteEntry {
   lineNumber: number;
   slotKey: string;
@@ -170,7 +178,7 @@ function areFirstNamesEquivalent(a: string, b: string): boolean {
 
 function editDistance(a: string, b: string): number {
   const dp: number[][] = Array.from({ length: a.length + 1 }, () =>
-    Array<number>(b.length + 1).fill(0)
+    new Array(b.length + 1).fill(0) as number[]
   );
   for (let i = 0; i <= a.length; i++) dp[i][0] = i;
   for (let j = 0; j <= b.length; j++) dp[0][j] = j;
@@ -297,7 +305,7 @@ export function RoundsPage({ seasons, selectedSeason }: RoundsPageProps) {
   const [pairs, setPairs] = useState<Pair[]>([]);
   const [pegs, setPegs] = useState<Peg[]>([]);
   const [results, setResults] = useState<MatchResult[]>([]);
-  const [seasonPegSections, setSeasonPegSections] = useState>(new Map());
+  const [seasonPegSections, setSeasonPegSections] = useState<PegSectionMap>({});
   const [selectedMatchId, setSelectedMatchId] = useState<string | null>(null);
   const [viewMode, setViewMode] = useState<'pairs' | 'sections'>('pairs');
   const [loading, setLoading] = useState(true);
@@ -309,13 +317,11 @@ export function RoundsPage({ seasons, selectedSeason }: RoundsPageProps) {
 
   // Data Entry & Bulk Paste mode
   const [isEditing, setIsEditing] = useState(false);
-  const [entryRows, setEntryRows] = useState<Record<string, EntryRowState>>({});
+  const [entryRows, setEntryRows] = useState<EntryRowMap>({});
   const [showBulkPaste, setShowBulkPaste] = useState(false);
   const [bulkText, setBulkText] = useState('');
   const [saving, setSaving] = useState(false);
-  const [feedback, setFeedback] = useState<{ type: 'success' | 'error'; text: string } | null>(
-    null
-  );
+  const [feedback, setFeedback] = useState<FeedbackMessage | null>(null);
 
   const activeSeasonId =
     selectedSeason === 'ALL'
@@ -362,13 +368,13 @@ export function RoundsPage({ seasons, selectedSeason }: RoundsPageProps) {
         .select('peg_id, section_name')
         .in('match_id', mIds);
 
-      const secMap = new Map<string, string>();
+      const secMap: PegSectionMap = {};
       for (const row of (secRows ?? []) as {
         peg_id: string | null;
         section_name: string | null;
       }[]) {
         if (row.peg_id && row.section_name) {
-          secMap.set(row.peg_id, row.section_name);
+          secMap[row.peg_id] = row.section_name;
         }
       }
       setSeasonPegSections(secMap);
@@ -379,7 +385,7 @@ export function RoundsPage({ seasons, selectedSeason }: RoundsPageProps) {
         prev && typedMatches.some((m) => m.id === prev) ? prev : typedMatches[0].id
       );
     } else {
-      setSeasonPegSections(new Map());
+      setSeasonPegSections({});
       setSelectedMatchId(null);
       setNewRoundNumber('1');
     }
@@ -414,15 +420,15 @@ export function RoundsPage({ seasons, selectedSeason }: RoundsPageProps) {
   const selectedMatch = matches.find((m) => m.id === selectedMatchId) ?? null;
 
   const pegMap = useMemo(() => {
-    const map = new Map<string, Peg>();
-    for (const p of pegs) map.set(p.id, p);
-    return map;
+    const lookup = new Map<string, Peg>();
+    for (const p of pegs) lookup.set(p.id, p);
+    return lookup;
   }, [pegs]);
 
   const resolveSectionForPeg = useCallback(
     (peg: Peg | undefined): string => {
       if (!peg) return '';
-      return seasonPegSections.get(peg.id) ?? defaultSectionForPeg(peg);
+      return seasonPegSections[peg.id] ?? defaultSectionForPeg(peg);
     },
     [seasonPegSections]
   );
@@ -480,7 +486,7 @@ export function RoundsPage({ seasons, selectedSeason }: RoundsPageProps) {
   }, [results]);
 
   function openDataEntry(openPasteImmediately = false) {
-    const draft: Record<string, EntryRowState> = {};
+    const draft: EntryRowMap = {};
 
     for (const pair of pairs) {
       const pairRes = results.filter((r) => r.pair_id === pair.id);
@@ -547,7 +553,7 @@ export function RoundsPage({ seasons, selectedSeason }: RoundsPageProps) {
 
   function clearAllEntryRows() {
     setEntryRows((prev) => {
-      const cleared: Record<string, EntryRowState> = {};
+      const cleared: EntryRowMap = {};
       for (const [k, row] of Object.entries(prev)) {
         cleared[k] = {
           ...row,
@@ -668,7 +674,7 @@ export function RoundsPage({ seasons, selectedSeason }: RoundsPageProps) {
         );
         if (moatCandidates.length === 1) return moatCandidates[0];
         return (
-          moatCandidates.find((p) => seasonPegSections.has(p.id)) ??
+          moatCandidates.find((p) => Boolean(seasonPegSections[p.id])) ??
           moatCandidates.find((p) => p.lake === 'Moat (Outer)') ??
           moatCandidates[0] ??
           null
@@ -816,7 +822,7 @@ export function RoundsPage({ seasons, selectedSeason }: RoundsPageProps) {
     if (bulkPreview.entries.length === 0) return;
 
     setEntryRows((prev) => {
-      const next = { ...prev };
+      const next: EntryRowMap = { ...prev };
       for (const item of bulkPreview.entries) {
         const current = next[item.slotKey];
         if (!current) continue;
@@ -1678,7 +1684,9 @@ export function RoundsPage({ seasons, selectedSeason }: RoundsPageProps) {
 
       {/* Add Round Modal */}
       {showAddRound && (
-        <div className="fixed inset-0 z-50 bg-slate-950/60 flex items-center justify-center p-4">
+        <div
+          className="fixed inset-0 z-50 bg-slate-950/60 flex items-center justify-center p-4"
+        >
           <div className="bg-white rounded-2xl border border-slate-200 shadow-xl max-w-xs w-full p-5 space-y-4">
             <div className="flex items-center justify-between">
               <h3 className="font-bold text-slate-900">Add New Round</h3>
